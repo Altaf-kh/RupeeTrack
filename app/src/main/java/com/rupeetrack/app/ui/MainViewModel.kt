@@ -1,0 +1,271 @@
+package com.rupeetrack.app.ui
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.rupeetrack.app.data.local.TransactionCategory
+import com.rupeetrack.app.data.local.TransactionEntity
+import com.rupeetrack.app.data.local.TransactionType
+import com.rupeetrack.app.data.preferences.BudgetPreferences
+import com.rupeetrack.app.data.repository.TransactionRepository
+import com.rupeetrack.app.util.FormatUtils
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+
+enum class TypeFilter(val label: String) {
+    ALL("All"),
+    CREDIT("Credit"),
+    DEBIT("Debit")
+}
+
+data class CategorySpend(
+    val category: TransactionCategory,
+    val amount: Double,
+    val percentage: Float,
+    val count: Int
+)
+
+data class FilterState(
+    val searchQuery: String = "",
+    val typeFilter: TypeFilter = TypeFilter.ALL,
+    val categoryFilter: TransactionCategory? = null,
+    val selectedMonth: YearMonth = YearMonth.now()
+)
+
+data class MainUiState(
+    val allTransactions: List<TransactionEntity> = emptyList(),
+    val filteredTransactions: List<TransactionEntity> = emptyList(),
+    val groupedTransactions: List<Pair<LocalDate, List<TransactionEntity>>> = emptyList(),
+    val searchQuery: String = "",
+    val typeFilter: TypeFilter = TypeFilter.ALL,
+    val categoryFilter: TransactionCategory? = null,
+    val selectedMonth: YearMonth = YearMonth.now(),
+    val monthlyBudgetLimit: Double = BudgetPreferences.DEFAULT_MONTHLY_BUDGET,
+    val monthlySpent: Double = 0.0,
+    val monthlyIncome: Double = 0.0,
+    val monthlyExcludedCount: Int = 0,
+    val monthlyExcludedAmount: Double = 0.0,
+    val categoryBreakdown: List<CategorySpend> = emptyList(),
+    val isSyncing: Boolean = false,
+    val statusMessage: String? = null
+) {
+    val budgetProgress: Float
+        get() = if (monthlyBudgetLimit <= 0.0) 0f else (monthlySpent / monthlyBudgetLimit).toFloat()
+
+    val isBudgetWarning: Boolean
+        get() = budgetProgress >= 0.8f && budgetProgress < 1.0f
+
+    val isBudgetExceeded: Boolean
+        get() = budgetProgress >= 1.0f && monthlyBudgetLimit > 0.0
+}
+
+class MainViewModel(
+    private val repository: TransactionRepository
+) : ViewModel() {
+
+    private val filterState = MutableStateFlow(FilterState())
+    private val syncState = MutableStateFlow(false to (null as String?))
+
+    val uiState: StateFlow<MainUiState> = combine(
+        repository.transactions,
+        repository.monthlyBudgetLimit,
+        filterState,
+        syncState
+    ) { transactions, budgetLimit, filter, (isSyncing, statusMsg) ->
+        val query = filter.searchQuery.trim().lowercase()
+        val cleanNumericQuery = query.replace(",", "").replace("₹", "").trim()
+
+        val filtered = transactions.filter { tx ->
+            val matchesType = when (filter.typeFilter) {
+                TypeFilter.ALL -> true
+                TypeFilter.CREDIT -> tx.type == TransactionType.CREDIT
+                TypeFilter.DEBIT -> tx.type == TransactionType.DEBIT
+            }
+            val matchesCategory = filter.categoryFilter == null || tx.category == filter.categoryFilter
+            val matchesQuery = if (query.isEmpty()) {
+                true
+            } else {
+                tx.merchant.lowercase().contains(query) ||
+                    tx.bankName.lowercase().contains(query) ||
+                    tx.accountBadge.lowercase().contains(query) ||
+                    tx.note.lowercase().contains(query) ||
+                    tx.category.displayName.lowercase().contains(query) ||
+                    (cleanNumericQuery.isNotEmpty() && tx.amount.toString().contains(cleanNumericQuery)) ||
+                    (cleanNumericQuery.isNotEmpty() && tx.amount.toInt().toString().contains(cleanNumericQuery))
+            }
+            matchesType && matchesCategory && matchesQuery
+        }
+
+        val grouped = filtered
+            .groupBy { FormatUtils.toLocalDate(it.timestamp) }
+            .entries
+            .sortedByDescending { it.key }
+            .map { it.key to it.value }
+
+        // Monthly analytics for selectedMonth
+        val (monthStart, monthEnd) = FormatUtils.monthRangeMillis(filter.selectedMonth)
+        val monthTxs = transactions.filter { it.timestamp in monthStart until monthEnd }
+        val activeMonthTxs = monthTxs.filterNot { it.isExcludedFromSpend }
+        val excludedMonthTxs = monthTxs.filter { it.isExcludedFromSpend }
+
+        val monthlySpent = activeMonthTxs
+            .filter { it.type == TransactionType.DEBIT }
+            .sumOf { it.amount }
+        val monthlyIncome = activeMonthTxs
+            .filter { it.type == TransactionType.CREDIT }
+            .sumOf { it.amount }
+
+        val categoryBreakdown = if (monthlySpent > 0.0) {
+            activeMonthTxs
+                .filter { it.type == TransactionType.DEBIT }
+                .groupBy { it.category }
+                .map { (cat, list) ->
+                    val sum = list.sumOf { it.amount }
+                    CategorySpend(
+                        category = cat,
+                        amount = sum,
+                        percentage = ((sum / monthlySpent) * 100.0).toFloat(),
+                        count = list.size
+                    )
+                }
+                .sortedByDescending { it.amount }
+        } else {
+            emptyList()
+        }
+
+        MainUiState(
+            allTransactions = transactions,
+            filteredTransactions = filtered,
+            groupedTransactions = grouped,
+            searchQuery = filter.searchQuery,
+            typeFilter = filter.typeFilter,
+            categoryFilter = filter.categoryFilter,
+            selectedMonth = filter.selectedMonth,
+            monthlyBudgetLimit = budgetLimit,
+            monthlySpent = monthlySpent,
+            monthlyIncome = monthlyIncome,
+            monthlyExcludedCount = excludedMonthTxs.size,
+            monthlyExcludedAmount = excludedMonthTxs.sumOf { it.amount },
+            categoryBreakdown = categoryBreakdown,
+            isSyncing = isSyncing,
+            statusMessage = statusMsg
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = MainUiState()
+    )
+
+    init {
+        viewModelScope.launch {
+            repository.seedSampleDataIfEmpty()
+        }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        filterState.update { it.copy(searchQuery = query) }
+    }
+
+    fun onTypeFilterChange(typeFilter: TypeFilter) {
+        filterState.update { it.copy(typeFilter = typeFilter) }
+    }
+
+    fun onCategoryFilterToggle(category: TransactionCategory) {
+        filterState.update {
+            it.copy(categoryFilter = if (it.categoryFilter == category) null else category)
+        }
+    }
+
+    fun clearFilters() {
+        filterState.update {
+            it.copy(searchQuery = "", typeFilter = TypeFilter.ALL, categoryFilter = null)
+        }
+    }
+
+    fun shiftMonth(offset: Long) {
+        filterState.update { it.copy(selectedMonth = it.selectedMonth.plusMonths(offset)) }
+    }
+
+    fun setMonthlyBudget(limit: Double) {
+        viewModelScope.launch {
+            repository.setMonthlyBudgetLimit(limit)
+            syncState.update { it.first to "Monthly budget updated to ${FormatUtils.formatCurrency(limit, false)}" }
+        }
+    }
+
+    fun addCashTransaction(
+        amount: Double,
+        type: TransactionType,
+        merchant: String,
+        category: TransactionCategory,
+        note: String
+    ) {
+        viewModelScope.launch {
+            repository.insert(
+                TransactionEntity(
+                    amount = amount,
+                    type = type,
+                    merchant = merchant.trim().ifBlank { if (type == TransactionType.CREDIT) "Cash Received" else "Cash Expense" },
+                    bankName = "Cash",
+                    accountLast4 = null,
+                    category = category,
+                    timestamp = System.currentTimeMillis(),
+                    rawSms = null,
+                    sender = null,
+                    note = note.trim(),
+                    isExcludedFromSpend = false,
+                    smsHash = null,
+                    isManual = true
+                )
+            )
+            syncState.update { it.first to "Added Cash transaction" }
+        }
+    }
+
+    fun updateTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch {
+            repository.update(transaction)
+            syncState.update { it.first to "Transaction updated" }
+        }
+    }
+
+    fun deleteTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch {
+            repository.delete(transaction)
+            syncState.update { it.first to "Transaction deleted" }
+        }
+    }
+
+    fun syncSmsInbox(context: Context) {
+        if (syncState.value.first) return
+        viewModelScope.launch {
+            syncState.update { true to null }
+            val imported = repository.syncFromSmsInbox(context)
+            val msg = if (imported > 0) {
+                "Imported $imported new transaction${if (imported == 1) "" else "s"} from SMS"
+            } else {
+                "No new bank transactions found in SMS"
+            }
+            syncState.update { false to msg }
+        }
+    }
+
+    fun consumeStatusMessage() {
+        syncState.update { it.first to null }
+    }
+
+    class Factory(private val repository: TransactionRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return MainViewModel(repository) as T
+        }
+    }
+}

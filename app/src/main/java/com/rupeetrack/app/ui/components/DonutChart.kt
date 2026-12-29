@@ -1,0 +1,171 @@
+package com.rupeetrack.app.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.rupeetrack.app.data.local.TransactionCategory
+import com.rupeetrack.app.ui.CategorySpend
+import com.rupeetrack.app.ui.theme.color
+import com.rupeetrack.app.util.FormatUtils
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
+
+@Composable
+fun InteractiveDonutChart(
+    items: List<CategorySpend>,
+    totalSpent: Double,
+    selectedCategory: TransactionCategory?,
+    onSelectCategory: (TransactionCategory?) -> Unit,
+    modifier: Modifier = Modifier,
+    chartSize: Dp = 220.dp
+) {
+    val animationProgress by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 650),
+        label = "donut_progress"
+    )
+
+    val selectedItem = items.find { it.category == selectedCategory }
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val totalDegrees = 360f
+    val gapDegrees = if (items.size > 1) 2.5f else 0f
+
+    Box(
+        modifier = modifier.size(chartSize),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(chartSize)
+                .pointerInput(items, selectedCategory) {
+                    detectTapGestures { tapOffset ->
+                        if (items.isEmpty() || totalSpent <= 0.0) return@detectTapGestures
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val dx = tapOffset.x - cx
+                        val dy = tapOffset.y - cy
+                        val distance = hypot(dx, dy)
+                        val outerRadius = minOf(size.width, size.height) / 2f
+                        val innerRadius = outerRadius * 0.50f
+
+                        if (distance < innerRadius || distance > outerRadius) {
+                            onSelectCategory(null)
+                            return@detectTapGestures
+                        }
+
+                        // Angle measured clockwise starting from 12 o'clock (-90 deg)
+                        var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
+                        if (angle < 0f) angle += 360f
+
+                        var cumulative = 0f
+                        var tapped: TransactionCategory? = null
+                        for (item in items) {
+                            val sweep = (item.percentage / 100f) * totalDegrees
+                            if (angle in cumulative..(cumulative + sweep)) {
+                                tapped = item.category
+                                break
+                            }
+                            cumulative += sweep
+                        }
+                        onSelectCategory(if (tapped == selectedCategory) null else tapped)
+                    }
+                }
+        ) {
+            val baseStroke = 26.dp.toPx()
+            val selectedExtra = 8.dp.toPx()
+            val inset = (baseStroke + selectedExtra) / 2f + 4.dp.toPx()
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+            val topLeft = Offset(inset, inset)
+
+            if (items.isEmpty() || totalSpent <= 0.0) {
+                drawArc(
+                    color = trackColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = baseStroke, cap = StrokeCap.Butt)
+                )
+                return@Canvas
+            }
+
+            var startAngle = -90f
+            items.forEach { item ->
+                val rawSweep = (item.percentage / 100f) * totalDegrees * animationProgress
+                val sweep = (rawSweep - gapDegrees).coerceAtLeast(1f)
+                val isSelected = item.category == selectedCategory
+                val strokeWidth = if (isSelected) baseStroke + selectedExtra else baseStroke
+                val alpha = if (selectedCategory == null || isSelected) 1f else 0.35f
+
+                drawArc(
+                    color = item.category.color().copy(alpha = alpha),
+                    startAngle = startAngle + gapDegrees / 2f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                )
+                startAngle += rawSweep
+            }
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (selectedItem != null) {
+                Text(
+                    text = selectedItem.category.displayName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = selectedItem.category.color(),
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = FormatUtils.formatCurrency(selectedItem.amount, showDecimalsIfNonZero = false),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${"%.1f".format(selectedItem.percentage)}% of spend",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = "Total Spend",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = FormatUtils.formatCurrency(totalSpent, showDecimalsIfNonZero = false),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (items.isNotEmpty()) "Tap slice to inspect" else "No expenses",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
