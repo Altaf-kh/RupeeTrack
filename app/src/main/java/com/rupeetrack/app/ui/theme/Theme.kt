@@ -9,38 +9,38 @@ import androidx.compose.ui.graphics.Color
 
 private val LightColors = lightColorScheme(
     primary = TealPrimary,
-    onPrimary = Color.White,
+    onPrimary = Color(0xFFFFFDF8),
     primaryContainer = TealPrimaryContainer,
     onPrimaryContainer = TealOnPrimaryContainer,
     secondary = TealSecondary,
-    onSecondary = Color.White,
-    background = BackgroundLight,
-    onBackground = OnSurfaceLight,
-    surface = SurfaceLight,
-    onSurface = OnSurfaceLight,
-    surfaceVariant = SurfaceVariantLight,
-    onSurfaceVariant = OnSurfaceMutedLight,
-    outline = OutlineLight,
+    onSecondary = Color(0xFFFFFDF8),
+    background = PaperCanvasLight,
+    onBackground = PaperInkLight,
+    surface = PaperCardLight,
+    onSurface = PaperInkLight,
+    surfaceVariant = PaperRecessedLight,
+    onSurfaceVariant = PaperInkMutedLight,
+    outline = PaperBorderLight,
     error = DebitRed,
-    onError = Color.White
+    onError = Color(0xFFFFFDF8)
 )
 
 private val DarkColors = darkColorScheme(
-    primary = HeroGlow,
-    onPrimary = Color(0xFF04262E),
-    primaryContainer = Color(0xFF0E3F4B),
-    onPrimaryContainer = Color(0xFFD2F5F2),
-    secondary = Color(0xFF6CCAD8),
-    onSecondary = Color(0xFF052E37),
-    background = BackgroundDark,
-    onBackground = OnSurfaceDark,
-    surface = SurfaceDark,
-    onSurface = OnSurfaceDark,
-    surfaceVariant = SurfaceVariantDark,
-    onSurfaceVariant = OnSurfaceMutedDark,
-    outline = OutlineDark,
+    primary = Color(0xFF8CC5B0),
+    onPrimary = Color(0xFF10241D),
+    primaryContainer = Color(0xFF233A32),
+    onPrimaryContainer = Color(0xFFD9EAE3),
+    secondary = HeroGlow,
+    onSecondary = Color(0xFF2A1D0B),
+    background = PaperCanvasDark,
+    onBackground = PaperInkDark,
+    surface = PaperCardDark,
+    onSurface = PaperInkDark,
+    surfaceVariant = PaperRecessedDark,
+    onSurfaceVariant = PaperInkMutedDark,
+    outline = PaperBorderDark,
     error = DebitRedGlow,
-    onError = Color(0xFF3F0A0A)
+    onError = Color(0xFF3A120D)
 )
 
 @Composable

@@ -3,8 +3,10 @@ package com.rupeetrack.app.ui.components
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -50,8 +53,9 @@ fun InteractiveDonutChart(
 
     val selectedItem = items.find { it.category == selectedCategory }
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val inkOutline = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
     val totalDegrees = 360f
-    val gapDegrees = if (items.size > 1) 3.2f else 0f
+    val gapDegrees = if (items.size > 1) 3.5f else 0f
 
     Box(
         modifier = modifier.size(chartSize),
@@ -99,9 +103,16 @@ fun InteractiveDonutChart(
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             val topLeft = Offset(inset, inset)
 
-            // Ambient background track
+            // Outer fine drafting ring
+            drawCircle(
+                color = inkOutline,
+                radius = arcSize.width / 2f + baseStroke / 2f + 5.dp.toPx(),
+                style = Stroke(width = 1.dp.toPx())
+            )
+
+            // Base paper track
             drawArc(
-                color = trackColor.copy(alpha = 0.65f),
+                color = trackColor,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -118,20 +129,8 @@ fun InteractiveDonutChart(
                 val sweep = (rawSweep - gapDegrees).coerceAtLeast(1.2f)
                 val isSelected = item.category == selectedCategory
                 val strokeWidth = if (isSelected) baseStroke + selectedExtra else baseStroke
-                val alpha = if (selectedCategory == null || isSelected) 1f else 0.28f
+                val alpha = if (selectedCategory == null || isSelected) 1f else 0.30f
                 val sliceColor = item.category.color()
-
-                if (isSelected) {
-                    drawArc(
-                        color = sliceColor.copy(alpha = 0.22f),
-                        startAngle = startAngle + gapDegrees / 2f,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth + 10.dp.toPx(), cap = StrokeCap.Butt)
-                    )
-                }
 
                 drawArc(
                     color = sliceColor.copy(alpha = alpha),
@@ -146,12 +145,13 @@ fun InteractiveDonutChart(
             }
         }
 
-        // Crisp inner readout disc
+        // Paper-bordered inner readout medallion
         Box(
             modifier = Modifier
                 .size(chartSize * 0.56f)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.65f)),
+                .background(MaterialTheme.colorScheme.background)
+                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -166,6 +166,7 @@ fun InteractiveDonutChart(
                     Text(
                         text = FormatUtils.formatCurrency(selectedItem.amount, showDecimalsIfNonZero = false),
                         style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum"
                         ),
@@ -173,19 +174,20 @@ fun InteractiveDonutChart(
                     )
                     Text(
                         text = "${"%.1f".format(selectedItem.percentage)}% share",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Text(
-                        text = "Total Spend",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "TOTAL SPEND",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = FormatUtils.formatCurrency(totalSpent, showDecimalsIfNonZero = false),
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum"
                         ),
                         color = MaterialTheme.colorScheme.onSurface

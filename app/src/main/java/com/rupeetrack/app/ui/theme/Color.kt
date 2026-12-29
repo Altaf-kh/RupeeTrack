@@ -2,54 +2,55 @@ package com.rupeetrack.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core brand & hero gradient palette (CRED / Jupiter inspired Midnight Teal)
-val HeroDeep = Color(0xFF051F26)
-val HeroMid = Color(0xFF0B414F)
-val HeroLight = Color(0xFF136B7C)
-val HeroGlow = Color(0xFF2EC4B6)
+// Paper-style Editorial Fintech Palette (Cotton Paper + Fountain-Pen Ink)
+val PaperCanvasLight = Color(0xFFF5F0E6)       // Warm cotton paper background
+val PaperCardLight = Color(0xFFFFFDF8)         // Crisp ivory cardstock surface
+val PaperRecessedLight = Color(0xFFEDE6D8)     // Slightly recessed kraft/manila tint
+val PaperInkLight = Color(0xFF1F1A17)          // Deep espresso-charcoal ink
+val PaperInkMutedLight = Color(0xFF6B6156)     // Faded sepia-slate secondary ink
+val PaperBorderLight = Color(0xFFD6CCBB)       // Crisp stationery rule border
+val PaperShadowLight = Color(0xFF1F1A17).copy(alpha = 0.10f)
 
-val TealPrimary = Color(0xFF0B4B59)
-val TealPrimaryContainer = Color(0xFFD5EFF4)
-val TealOnPrimaryContainer = Color(0xFF052730)
-val TealSecondary = Color(0xFF147D8F)
+// Warm Dark Drafting Paper Mode
+val PaperCanvasDark = Color(0xFF161310)
+val PaperCardDark = Color(0xFF211D18)
+val PaperRecessedDark = Color(0xFF2C2620)
+val PaperInkDark = Color(0xFFF3ECE0)
+val PaperInkMutedDark = Color(0xFFA89C8D)
+val PaperBorderDark = Color(0xFF3A322A)
 
-// Light mode layered surfaces
-val BackgroundLight = Color(0xFFF1F5F8)
-val SurfaceLight = Color(0xFFFFFFFF)
-val SurfaceVariantLight = Color(0xFFE9EFF3)
-val OnSurfaceLight = Color(0xFF0F1C22)
-val OnSurfaceMutedLight = Color(0xFF5A6D77)
-val OutlineLight = Color(0xFFDCE4EA)
+// Hero Ledger Card (Rich Forest Ink Passbook)
+val HeroDeep = Color(0xFF142A23)
+val HeroMid = Color(0xFF1E4036)
+val HeroLight = Color(0xFF2A584A)
+val HeroGlow = Color(0xFFD9A05B)               // Warm brass / gold leaf accent
 
-// Dark mode deep carbon surfaces
-val BackgroundDark = Color(0xFF090F12)
-val SurfaceDark = Color(0xFF121C22)
-val SurfaceVariantDark = Color(0xFF1C2931)
-val OnSurfaceDark = Color(0xFFE9F1F4)
-val OnSurfaceMutedDark = Color(0xFF8EA3AE)
-val OutlineDark = Color(0xFF24343E)
+val TealPrimary = Color(0xFF1E4D40)            // Primary Fountain-Pen Forest Green
+val TealPrimaryContainer = Color(0xFFE3ECE6)   // Soft sage stationery tint
+val TealOnPrimaryContainer = Color(0xFF123027)
+val TealSecondary = Color(0xFF9E5A3C)          // Warm Terracotta accent
 
-// Semantic financial colors
-val CreditGreen = Color(0xFF059669)
-val CreditGreenSoft = Color(0xFFECFDF5)
-val CreditGreenGlow = Color(0xFF34D399)
+// Semantic Ledger Ink Colors
+val CreditGreen = Color(0xFF1A6B49)
+val CreditGreenSoft = Color(0xFFE4F1EA)
+val CreditGreenGlow = Color(0xFF7FD1AE)
 
-val DebitRed = Color(0xFFDC2626)
-val DebitRedSoft = Color(0xFFFEF2F2)
-val DebitRedGlow = Color(0xFFF87171)
+val DebitRed = Color(0xFFB83B2A)
+val DebitRedSoft = Color(0xFFFBEAE6)
+val DebitRedGlow = Color(0xFFF29A8E)
 
-val WarningAmber = Color(0xFFD97706)
-val WarningAmberSoft = Color(0xFFFFFBEB)
-val WarningAmberGlow = Color(0xFFFBBF24)
+val WarningAmber = Color(0xFFB06D14)
+val WarningAmberSoft = Color(0xFFFBF0DB)
+val WarningAmberGlow = Color(0xFFE8B563)
 
-// Category chart palette
-val CatFood = Color(0xFFEA580C)
-val CatGroceries = Color(0xFF16A34A)
-val CatTransport = Color(0xFF2563EB)
-val CatShopping = Color(0xFF9333EA)
-val CatBills = Color(0xFF0891B2)
-val CatHealth = Color(0xFFE11D48)
-val CatEntertainment = Color(0xFFD97706)
-val CatTransfers = Color(0xFF4F46E5)
-val CatSalary = Color(0xFF059669)
-val CatOther = Color(0xFF64748B)
+// Vintage Ink Category Palette (muted, refined, harmonious on paper)
+val CatFood = Color(0xFFC85A32)
+val CatGroceries = Color(0xFF2F7D4E)
+val CatTransport = Color(0xFF2B5B84)
+val CatShopping = Color(0xFF7A4E7D)
+val CatBills = Color(0xFF2D767F)
+val CatHealth = Color(0xFFB23A48)
+val CatEntertainment = Color(0xFFBC7D24)
+val CatTransfers = Color(0xFF47508A)
+val CatSalary = Color(0xFF1E6E52)
+val CatOther = Color(0xFF6B655D)

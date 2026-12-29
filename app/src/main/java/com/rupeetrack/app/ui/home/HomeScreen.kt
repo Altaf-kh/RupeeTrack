@@ -2,7 +2,7 @@ package com.rupeetrack.app.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,22 +32,23 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +60,8 @@ import com.rupeetrack.app.ui.DateScopeFilter
 import com.rupeetrack.app.ui.DayTransactionGroup
 import com.rupeetrack.app.ui.MainUiState
 import com.rupeetrack.app.ui.TypeFilter
+import com.rupeetrack.app.ui.components.PaperCard
+import com.rupeetrack.app.ui.components.PaperDashedDivider
 import com.rupeetrack.app.ui.components.TransactionRow
 import com.rupeetrack.app.ui.theme.CreditGreen
 import com.rupeetrack.app.ui.theme.CreditGreenGlow
@@ -67,7 +69,6 @@ import com.rupeetrack.app.ui.theme.DebitRed
 import com.rupeetrack.app.ui.theme.DebitRedGlow
 import com.rupeetrack.app.ui.theme.HeroDeep
 import com.rupeetrack.app.ui.theme.HeroGlow
-import com.rupeetrack.app.ui.theme.HeroLight
 import com.rupeetrack.app.ui.theme.HeroMid
 import com.rupeetrack.app.ui.theme.WarningAmberGlow
 import com.rupeetrack.app.ui.theme.bankAccentColor
@@ -100,98 +101,104 @@ fun HomeScreen(
         contentPadding = PaddingValues(bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Brand Header
+        // Editorial Masthead Header
         item(key = "header") {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(
-                                Brush.linearGradient(listOf(HeroDeep, HeroLight))
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "₹",
-                            color = HeroGlow,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "RupeeTrack",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.4).sp
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "${FormatUtils.formatMonthYear(uiState.selectedMonth)} • Offline",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                // Pill Sync SMS button
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(enabled = !uiState.isSyncing, onClick = onSyncSmsClick)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (uiState.isSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
+                        PaperCard(
+                            cornerRadius = 10.dp,
+                            shadowOffset = 2.dp,
+                            containerColor = HeroMid,
+                            borderColor = HeroDeep
+                        ) {
+                            Box(
+                                modifier = Modifier.size(40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "₹",
+                                    color = HeroGlow,
+                                    fontFamily = FontFamily.Serif,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "RupeeTrack",
+                                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp),
+                                color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "Syncing",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Sync,
-                                contentDescription = "Sync SMS",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Sync",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
+                                text = "${FormatUtils.formatMonthYear(uiState.selectedMonth).uppercase()}  •  PERSONAL LEDGER",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 0.6.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
+
+                    // Paper-stamped Sync SMS button
+                    PaperCard(
+                        cornerRadius = 10.dp,
+                        shadowOffset = 2.dp,
+                        onClick = if (!uiState.isSyncing) onSyncSmsClick else null
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (uiState.isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(15.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Syncing",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sync,
+                                    contentDescription = "Sync SMS",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Sync",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
                 }
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), thickness = 1.dp)
             }
         }
 
-        // Hero Spend & Budget Card
+        // Passbook Hero Ledger Card
         item(key = "hero") {
-            HeroSpendCard(
+            PassbookHeroCard(
                 spent = uiState.monthlySpent,
                 income = uiState.monthlyIncome,
                 net = uiState.monthlyNet,
@@ -204,7 +211,7 @@ fun HomeScreen(
             )
         }
 
-        // Daily Pulse KPI Strip (Today Spent, Today In, Yesterday)
+        // Daily Pulse Index Cards (Today Out, Today In, Yesterday)
         item(key = "daily_pulse") {
             DailyPulseRow(
                 todaySpent = uiState.todaySpent,
@@ -222,7 +229,7 @@ fun HomeScreen(
             )
         }
 
-        // Horizontal Quick Recent Activity Strip (latest 6 transactions)
+        // Horizontal Latest Activity Paper Slips
         if (uiState.recentTransactions.isNotEmpty() && !hasActiveFilters) {
             item(key = "recent_strip") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -233,24 +240,16 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(HeroGlow)
-                            )
-                            Text(
-                                text = "Latest Activity",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
                         Text(
-                            text = "Newest first",
+                            text = "LATEST ENTRIES",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.9.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "Newest first →",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -261,7 +260,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(uiState.recentTransactions, key = { "quick_${it.id}" }) { tx ->
-                            QuickRecentCard(
+                            QuickRecentPaperSlip(
                                 transaction = tx,
                                 onClick = { onTransactionClick(tx) }
                             )
@@ -271,41 +270,47 @@ fun HomeScreen(
             }
         }
 
-        // Search Bar
+        // Stationery Search Input
         item(key = "search") {
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("Search merchant, bank or amount…") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingIcon = {
-                    if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Clear search"
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
-                ),
+            PaperCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-            )
+                    .padding(horizontal = 16.dp),
+                cornerRadius = 10.dp,
+                shadowOffset = 2.dp
+            ) {
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("Search merchant, bank or amount…") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingIcon = {
+                        if (uiState.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search"
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         // Date Scope + Type + Category Filter Chips
@@ -320,6 +325,7 @@ fun HomeScreen(
                     FilterChip(
                         selected = selected,
                         onClick = { onDateScopeChange(scope) },
+                        shape = RoundedCornerShape(8.dp),
                         label = { Text(scope.label, style = MaterialTheme.typography.labelMedium) },
                         leadingIcon = if (scope == DateScopeFilter.TODAY) {
                             {
@@ -331,8 +337,9 @@ fun HomeScreen(
                             }
                         } else null,
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
                             selectedContainerColor = HeroMid,
-                            selectedLabelColor = Color.White,
+                            selectedLabelColor = Color(0xFFFFFDF8),
                             selectedLeadingIconColor = HeroGlow
                         )
                     )
@@ -352,8 +359,10 @@ fun HomeScreen(
                     FilterChip(
                         selected = selected,
                         onClick = { onTypeFilterChange(filter) },
+                        shape = RoundedCornerShape(8.dp),
                         label = { Text(filter.label, style = MaterialTheme.typography.labelMedium) },
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
@@ -375,25 +384,27 @@ fun HomeScreen(
                     FilterChip(
                         selected = selected,
                         onClick = { onCategoryFilterToggle(category) },
+                        shape = RoundedCornerShape(8.dp),
                         label = { Text(category.displayName, style = MaterialTheme.typography.labelMedium) },
                         leadingIcon = {
                             Box(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (selected) Color.White else catColor)
+                                    .background(if (selected) Color(0xFFFFFDF8) else catColor)
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
                             selectedContainerColor = catColor,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = Color(0xFFFFFDF8)
                         )
                     )
                 }
             }
         }
 
-        // Recent Transactions Section Title
+        // Section Heading
         item(key = "tx_section_title") {
             Row(
                 modifier = Modifier
@@ -404,28 +415,33 @@ fun HomeScreen(
             ) {
                 Text(
                     text = when (uiState.dateScope) {
-                        DateScopeFilter.TODAY -> "Today's Transactions"
+                        DateScopeFilter.TODAY -> "Today's Ledger"
                         DateScopeFilter.WEEK -> "Last 7 Days"
                         DateScopeFilter.ALL -> "Recent Transactions"
                     },
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Text(
-                        text = "${uiState.filteredTransactions.size} total",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
+                Text(
+                    text = "${uiState.filteredTransactions.size} entries",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
             }
         }
 
-        // Date-Grouped Transaction List
+        // Date-Grouped Transaction Ledger List
         if (uiState.groupedDayTransactions.isEmpty()) {
             item(key = "empty") {
                 EmptyTransactionsState(
@@ -433,7 +449,7 @@ fun HomeScreen(
                     hasActiveFilters = hasActiveFilters,
                     onClearFilters = onClearFilters,
                     onSyncSmsClick = onSyncSmsClick,
-                    modifier = Modifier.padding(vertical = 32.dp)
+                    modifier = Modifier.padding(vertical = 24.dp)
                 )
             }
         } else {
@@ -460,7 +476,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HeroSpendCard(
+private fun PassbookHeroCard(
     spent: Double,
     income: Double,
     net: Double,
@@ -477,39 +493,19 @@ private fun HeroSpendCard(
         else -> HeroGlow
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(HeroDeep, HeroMid, HeroLight)
-                )
-            )
+    PaperCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        shadowOffset = 3.5.dp,
+        containerColor = HeroMid,
+        borderColor = HeroDeep,
+        accentStripColor = HeroGlow
     ) {
-        // Decorative ambient glow orbs
-        Box(
-            modifier = Modifier
-                .size(140.dp)
-                .align(Alignment.TopEnd)
-                .offset(x = 40.dp, y = (-40).dp)
-                .clip(CircleShape)
-                .background(HeroGlow.copy(alpha = 0.14f))
-        )
-        Box(
-            modifier = Modifier
-                .size(96.dp)
-                .align(Alignment.BottomStart)
-                .offset(x = (-24).dp, y = 32.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.06f))
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -518,64 +514,69 @@ private fun HeroSpendCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Spent this month",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.72f)
+                        text = "MONTHLY OUTFLOW",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 1.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = HeroGlow
                     )
                     Text(
                         text = FormatUtils.formatCurrency(spent, showDecimalsIfNonZero = false),
                         style = MaterialTheme.typography.headlineMedium.copy(
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 32.sp,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = Color.White
+                        color = Color(0xFFFFFDF8)
                     )
                 }
 
-                // Income Pill
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = CreditGreenGlow.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, CreditGreenGlow.copy(alpha = 0.35f))
+                // Stamped Income Slip
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(CreditGreenGlow.copy(alpha = 0.14f))
+                        .border(
+                            BorderStroke(1.dp, CreditGreenGlow.copy(alpha = 0.45f)),
+                            RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.End
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        Text(
-                            text = "INCOME",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                letterSpacing = 0.8.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = CreditGreenGlow
-                        )
-                        Text(
-                            text = "+${FormatUtils.formatCurrency(income, showDecimalsIfNonZero = false)}",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = Color.White
-                        )
-                    }
+                    Text(
+                        text = "CREDITED",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            letterSpacing = 0.9.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = CreditGreenGlow
+                    )
+                    Text(
+                        text = "+${FormatUtils.formatCurrency(income, false)}",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = Color(0xFFFFFDF8)
+                    )
                 }
             }
 
-            // Budget bar
+            PaperDashedDivider(color = Color(0xFFFFFDF8).copy(alpha = 0.24f))
+
             if (budget > 0.0) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     LinearProgressIndicator(
                         progress = { progress.coerceIn(0f, 1f) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(3.dp)),
                         color = barColor,
-                        trackColor = Color.White.copy(alpha = 0.16f),
-                        strokeCap = StrokeCap.Round
+                        trackColor = Color(0xFFFFFDF8).copy(alpha = 0.16f),
+                        strokeCap = StrokeCap.Butt
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -585,24 +586,27 @@ private fun HeroSpendCard(
                         val pct = (progress * 100f).toInt()
                         Text(
                             text = when {
-                                isExceeded -> "Over budget ($pct%)"
-                                isWarning -> "Near limit ($pct%)"
-                                else -> "$pct% of ${FormatUtils.formatCurrency(budget, false)}"
+                                isExceeded -> "OVER BUDGET ($pct%)"
+                                isWarning -> "NEAR LIMIT ($pct%)"
+                                else -> "$pct% OF ${FormatUtils.formatCurrency(budget, false)}"
                             },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = if (isExceeded || isWarning) barColor else Color.White.copy(alpha = 0.86f)
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = if (isExceeded || isWarning) barColor else Color(0xFFFFFDF8).copy(alpha = 0.85f)
                         )
                         Text(
                             text = if (net >= 0) {
-                                "Net +${FormatUtils.formatCurrency(net, false)}"
+                                "NET +${FormatUtils.formatCurrency(net, false)}"
                             } else {
-                                "Safe ${FormatUtils.formatCurrency(safeDailyLeft, false)}/day"
+                                "SAFE ${FormatUtils.formatCurrency(safeDailyLeft, false)}/DAY"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum"
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
                             ),
-                            color = Color.White.copy(alpha = 0.9f)
+                            color = Color(0xFFFFFDF8).copy(alpha = 0.92f)
                         )
                     }
                 }
@@ -625,8 +629,8 @@ private fun DailyPulseRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        PulseTile(
-            label = "Today Out",
+        PulseIndexCard(
+            label = "TODAY OUT",
             value = FormatUtils.formatCurrency(todaySpent, false),
             subtitle = "$todayCount txn${if (todayCount == 1) "" else "s"}",
             accent = DebitRed,
@@ -635,8 +639,8 @@ private fun DailyPulseRow(
             onClick = onTodayClick,
             modifier = Modifier.weight(1f)
         )
-        PulseTile(
-            label = "Today In",
+        PulseIndexCard(
+            label = "TODAY IN",
             value = FormatUtils.formatCurrency(todayIncome, false),
             subtitle = "Credited",
             accent = CreditGreen,
@@ -645,11 +649,11 @@ private fun DailyPulseRow(
             onClick = onTodayClick,
             modifier = Modifier.weight(1f)
         )
-        PulseTile(
-            label = "Yesterday",
+        PulseIndexCard(
+            label = "YESTERDAY",
             value = FormatUtils.formatCurrency(yesterdaySpent, false),
-            subtitle = "Spent",
-            accent = MaterialTheme.colorScheme.primary,
+            subtitle = "Outflow",
+            accent = HeroGlow,
             highlighted = false,
             icon = null,
             onClick = null,
@@ -659,29 +663,26 @@ private fun DailyPulseRow(
 }
 
 @Composable
-private fun PulseTile(
+private fun PulseIndexCard(
     label: String,
     value: String,
     subtitle: String,
     accent: Color,
     highlighted: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    icon: ImageVector?,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(16.dp),
-        color = if (highlighted) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = if (highlighted) 1.5.dp else 1.dp,
-            color = if (highlighted) accent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
-        )
+    PaperCard(
+        modifier = modifier,
+        cornerRadius = 10.dp,
+        shadowOffset = 2.dp,
+        accentStripColor = accent,
+        borderColor = if (highlighted) accent else null,
+        onClick = onClick
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Row(
@@ -693,12 +694,16 @@ private fun PulseTile(
                         imageVector = icon,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(11.dp)
                     )
                 }
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        letterSpacing = 0.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
@@ -706,7 +711,8 @@ private fun PulseTile(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
                     fontFeatureSettings = "tnum"
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -724,7 +730,7 @@ private fun PulseTile(
 }
 
 @Composable
-private fun QuickRecentCard(
+private fun QuickRecentPaperSlip(
     transaction: TransactionEntity,
     onClick: () -> Unit
 ) {
@@ -733,43 +739,47 @@ private fun QuickRecentCard(
     val bankColor = bankAccentColor(transaction.bankName)
     val amountColor = if (isCredit) CreditGreen else DebitRed
 
-    Surface(
-        modifier = Modifier
-            .width(148.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+    PaperCard(
+        modifier = Modifier.width(150.dp),
+        cornerRadius = 10.dp,
+        shadowOffset = 2.dp,
+        accentStripColor = catColor,
+        onClick = onClick
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(catColor.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        imageVector = transaction.category.icon(),
-                        contentDescription = null,
-                        tint = catColor,
-                        modifier = Modifier.size(18.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(bankColor)
+                    )
+                    Text(
+                        text = transaction.bankName.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(bankColor)
+                Icon(
+                    imageVector = transaction.category.icon(),
+                    contentDescription = null,
+                    tint = catColor,
+                    modifier = Modifier.size(16.dp)
                 )
             }
 
@@ -782,18 +792,19 @@ private fun QuickRecentCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${transaction.bankName} • ${FormatUtils.formatTime(transaction.timestamp)}",
+                    text = FormatUtils.formatTime(transaction.timestamp),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            PaperDashedDivider()
 
             Text(
                 text = FormatUtils.formatSignedCurrency(transaction.amount, isCredit),
                 style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
                     fontFeatureSettings = "tnum"
                 ),
                 color = amountColor,
@@ -809,59 +820,70 @@ private fun DayGroupHeader(
     isToday: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(top = 8.dp, bottom = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (isToday) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(HeroGlow)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isToday) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(HeroGlow)
+                    )
+                }
+                Text(
+                    text = FormatUtils.formatDateHeader(group.date).uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "(${group.transactions.size})",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                text = FormatUtils.formatDateHeader(group.date),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "• ${group.transactions.size}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (group.totalCredit > 0.0) {
-                Text(
-                    text = "+${FormatUtils.formatCurrency(group.totalCredit, false)}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = CreditGreen
-                )
-            }
-            if (group.totalDebit > 0.0) {
-                Text(
-                    text = "-${FormatUtils.formatCurrency(group.totalDebit, false)}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = DebitRed
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (group.totalCredit > 0.0) {
+                    Text(
+                        text = "+${FormatUtils.formatCurrency(group.totalCredit, false)}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = CreditGreen
+                    )
+                }
+                if (group.totalDebit > 0.0) {
+                    Text(
+                        text = "-${FormatUtils.formatCurrency(group.totalDebit, false)}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = DebitRed
+                    )
+                }
             }
         }
+        PaperDashedDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.85f))
     }
 }
 
@@ -873,13 +895,13 @@ private fun EmptyTransactionsState(
     onSyncSmsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    PaperCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        cornerRadius = 14.dp,
+        shadowOffset = 2.5.dp,
+        accentStripColor = HeroGlow
     ) {
         Column(
             modifier = Modifier
@@ -890,13 +912,13 @@ private fun EmptyTransactionsState(
         ) {
             if (isSyncing) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(42.dp),
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = "Reading your bank SMS…",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -908,30 +930,34 @@ private fun EmptyTransactionsState(
             } else {
                 Box(
                     modifier = Modifier
-                        .size(60.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .size(58.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .border(
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            RoundedCornerShape(12.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = if (hasActiveFilters) "No matching transactions" else "No transactions yet",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = if (hasActiveFilters) "No matching entries" else "Ledger is empty",
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (hasActiveFilters) {
-                        "Try adjusting your search or filter chips."
+                        "Try adjusting your search or filter stamps."
                     } else {
-                        "Allow SMS permission to automatically load all bank transactions, or tap + Cash."
+                        "Allow SMS permission to load all bank messages, or tap + Cash."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -944,7 +970,7 @@ private fun EmptyTransactionsState(
                 } else {
                     Button(
                         onClick = onSyncSmsClick,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Sync,
