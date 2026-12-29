@@ -6,13 +6,19 @@ import com.rupeetrack.app.data.local.TransactionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class InboxScanResult(
+    val transactions: List<TransactionEntity>,
+    val balanceAlerts: List<ParsedBalanceAlert>
+)
+
 object SmsReader {
-    suspend fun readInboxTransactions(
+    suspend fun readInboxAll(
         context: Context,
         sinceTimestamp: Long = 0L,
         limit: Int = Int.MAX_VALUE
-    ): List<TransactionEntity> = withContext(Dispatchers.IO) {
-        val results = mutableListOf<TransactionEntity>()
+    ): InboxScanResult = withContext(Dispatchers.IO) {
+        val transactions = mutableListOf<TransactionEntity>()
+        val balanceAlerts = mutableListOf<ParsedBalanceAlert>()
         val projection = arrayOf(
             Telephony.Sms.ADDRESS,
             Telephony.Sms.BODY,
@@ -43,11 +49,30 @@ object SmsReader {
 
                     val parsed = SmsParser.parse(body = body, sender = sender, timestamp = timestamp)
                     if (parsed != null) {
-                        results.add(parsed.toEntity())
+                        transactions.add(parsed.toEntity())
+                        if (parsed.availableBalance != null) {
+                            balanceAlerts.add(
+                                ParsedBalanceAlert(
+                                    bankName = parsed.bankName,
+                                    accountLast4 = parsed.accountLast4,
+                                    balance = parsed.availableBalance,
+                                    timestamp = timestamp
+                                )
+                            )
+                        }
+                    } else {
+                        val balAlert = SmsParser.parseBalanceAlert(
+                            body = body,
+                            sender = sender,
+                            timestamp = timestamp
+                        )
+                        if (balAlert != null) {
+                            balanceAlerts.add(balAlert)
+                        }
                     }
                 }
             }
         }
-        results
+        InboxScanResult(transactions = transactions, balanceAlerts = balanceAlerts)
     }
 }

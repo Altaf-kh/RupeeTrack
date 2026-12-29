@@ -44,6 +44,9 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun countAll(): Int
 
+    @Query("UPDATE transactions SET availableBalance = :balance WHERE smsHash = :hash AND availableBalance IS NULL")
+    suspend fun backfillBalanceByHash(hash: String, balance: Double): Int
+
     // Custom categories
     @Query("SELECT * FROM custom_categories ORDER BY name COLLATE NOCASE ASC")
     fun observeCustomCategories(): Flow<List<CustomCategoryEntity>>
@@ -56,4 +59,14 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET customCategoryName = NULL WHERE customCategoryName = :name")
     suspend fun clearCustomCategoryFromTransactions(name: String)
+
+    // Accounts & real-time balances
+    @Query("SELECT * FROM accounts")
+    fun observeAccounts(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE accountKey = :key LIMIT 1")
+    suspend fun getAccountByKey(key: String): AccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAccount(account: AccountEntity)
 }

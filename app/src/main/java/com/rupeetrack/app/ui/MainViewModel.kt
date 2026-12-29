@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.rupeetrack.app.data.local.AccountEntity
 import com.rupeetrack.app.data.local.CustomCategoryEntity
 import com.rupeetrack.app.data.local.TransactionCategory
 import com.rupeetrack.app.data.local.TransactionEntity
@@ -46,6 +47,31 @@ fun TransactionEntity.categoryGroupKey(): String {
     } else {
         "builtin:${category.name}"
     }
+}
+
+data class AccountSummary(
+    val accountKey: String,
+    val bankName: String,
+    val accountLast4: String?,
+    val currentBalance: Double?,
+    val monthlySpent: Double,
+    val monthlyCredit: Double,
+    val lastUpdatedTimestamp: Long,
+    val lastBalanceTimestamp: Long,
+    val isManualBalance: Boolean,
+    val deltaTxCount: Int
+) {
+    val displayTitle: String
+        get() = if (!accountLast4.isNullOrBlank()) "$bankName ••$accountLast4" else bankName
+
+    val balanceSourceLabel: String
+        get() = when {
+            currentBalance == null -> "No SMS balance found yet"
+            isManualBalance && deltaTxCount > 0 -> "Manual base • updated by $deltaTxCount new txn${if (deltaTxCount == 1) "" else "s"}"
+            isManualBalance -> "Manually calibrated balance"
+            deltaTxCount > 0 -> "SMS balance • updated by $deltaTxCount new txn${if (deltaTxCount == 1) "" else "s"}"
+            else -> "Live balance synced from SMS"
+        }
 }
 
 data class CategorySpend(
@@ -93,6 +119,8 @@ data class FilterState(
 data class MainUiState(
     val allTransactions: List<TransactionEntity> = emptyList(),
     val customCategories: List<CustomCategoryEntity> = emptyList(),
+    val accountSummaries: List<AccountSummary> = emptyList(),
+    val totalAccountBalance: Double? = null,
     val recentTransactions: List<TransactionEntity> = emptyList(),
     val filteredTransactions: List<TransactionEntity> = emptyList(),
     val groupedDayTransactions: List<DayTransactionGroup> = emptyList(),
@@ -129,6 +157,18 @@ data class MainUiState(
         get() = monthlyIncome - monthlySpent
 }
 
+private data class DataBundle(
+    val transactions: List<TransactionEntity>,
+    val customCategories: List<CustomCategoryEntity>,
+    val accounts: List<AccountEntity>
+)
+
+private data class ControlsBundle(
+    val budgetLimit: Double,
+    val filter: FilterState,
+    val syncPair: Pair<Boolean, String?>
+)
+
 class MainViewModel(
     private val repository: TransactionRepository
 ) : ViewModel() {
@@ -136,13 +176,33 @@ class MainViewModel(
     private val filterState = MutableStateFlow(FilterState())
     private val syncState = MutableStateFlow(false to (null as String?))
 
-    val uiState: StateFlow<MainUiState> = combine(
+    private val dataFlow = combine(
         repository.transactions,
         repository.customCategories,
+        repository.accounts
+    ) { transactions, customCategories, accounts ->
+        DataBundle(transactions, customCategories, accounts)
+    }
+
+    private val controlsFlow = combine(
         repository.monthlyBudgetLimit,
         filterState,
         syncState
-    ) { transactions, customCategories, budgetLimit, filter, (isSyncing, statusMsg) ->
+    ) { budgetLimit, filter, syncPair ->
+        ControlsBundle(budgetLimit, filter, syncPair)
+    }
+
+    val uiState: StateFlow<MainUiState> = combine(
+        dataFlow,
+        controlsFlow
+    ) { data, controls ->
+        val transactions = data.transactions
+        val customCategories = data.customCategories
+        val storedAccounts = data.accounts
+        val budgetLimit = controls.budgetLimit
+        val filter = controls.filter
+        val (isSyncing, statusMsg) = controls.syncPair
+
         val today = LocalDate.now()
         val yesterday = today.minusDays(1)
         val weekStart = today.minusDays(6)
@@ -245,7 +305,96 @@ class MainViewModel(
         }
         val safeDailyBudgetLeft = ((budgetLimit - monthlySpent).coerceAtLeast(0.0)) / remainingDaysInMonth
 
-        // Group by BOTH built-in and custom category name
+        // Build real-time accurate account summaries
+        val txByAccount = sortedAll.groupBy { it.accountKey }
+        val accountMap = storedAccounts.associateBy { it.accountKey }
+        val allAccountKeys = (txByAccount.keys + accountMap.keys).filter { it.isNotBlank() }
+
+        val accountSummaries = allAccountKeys.map { key ->
+            val accTxs = txByAccount[key].orEmpty()
+            val stored = accountMap[key]
+            val bankName = stored?.bankName ?: accTxs.firstOrNull()?.bankName ?: "Bank"
+            val last4 = stored?.accountLast4 ?: accTxs.firstOrNull()?.accountLast4
+
+            val latestTxWithBal = accTxs.firstOrNull { it.availableBalance != null }
+
+            // Pick newest authoritative balance snapshot (SMS alert/transaction vs manual calibration)
+            val baseBalance: Double?
+            val baseTimestamp: Long
+            val isManualBase: Boolean
+            when {
+                stored?.lastKnownBalance != null && latestTxWithBal != null -> {
+                    val useStored = if (stored.isManualBalance) {
+                        stored.balanceTimestamp >= latestTxWithBal.timestamp
+                    } else {
+                        stored.balanceTimestamp >= latestTxWithBal.timestamp
+                    }
+                    if (useStored) {
+                        baseBalance = stored.lastKnownBalance
+                        baseTimestamp = stored.balanceTimestamp
+                        isManualBase = stored.isManualBalance
+                    } else {
+                        baseBalance = latestTxWithBal.availableBalance
+                        baseTimestamp = latestTxWithBal.timestamp
+                        isManualBase = false
+                    }
+                }
+                stored?.lastKnownBalance != null -> {
+                    baseBalance = stored.lastKnownBalance
+                    baseTimestamp = stored.balanceTimestamp
+                    isManualBase = stored.isManualBalance
+                }
+                latestTxWithBal != null -> {
+                    baseBalance = latestTxWithBal.availableBalance
+                    baseTimestamp = latestTxWithBal.timestamp
+                    isManualBase = false
+                }
+                else -> {
+                    baseBalance = null
+                    baseTimestamp = 0L
+                    isManualBase = false
+                }
+            }
+
+            // Apply every debit/credit strictly newer than the snapshot for exact real-time balance!
+            val newerTxs = if (baseBalance != null) {
+                accTxs.filter { it.timestamp > baseTimestamp }
+            } else {
+                emptyList()
+            }
+            val liveBalance = baseBalance?.let { start ->
+                var bal = start
+                newerTxs.forEach { tx ->
+                    if (tx.type == TransactionType.CREDIT) bal += tx.amount else bal -= tx.amount
+                }
+                bal
+            }
+
+            val accMonthTxs = accTxs.filter { it.timestamp in monthStart until monthEnd && !it.isExcludedFromSpend }
+            val accMonthSpent = accMonthTxs.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+            val accMonthCredit = accMonthTxs.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
+            val lastUpdated = maxOf(accTxs.maxOfOrNull { it.timestamp } ?: 0L, baseTimestamp)
+
+            AccountSummary(
+                accountKey = key,
+                bankName = bankName,
+                accountLast4 = last4,
+                currentBalance = liveBalance,
+                monthlySpent = accMonthSpent,
+                monthlyCredit = accMonthCredit,
+                lastUpdatedTimestamp = lastUpdated,
+                lastBalanceTimestamp = baseTimestamp,
+                isManualBalance = isManualBase,
+                deltaTxCount = newerTxs.size
+            )
+        }.sortedWith(
+            compareByDescending<AccountSummary> { it.monthlySpent }
+                .thenByDescending { it.lastUpdatedTimestamp }
+        )
+
+        val knownBalances = accountSummaries.mapNotNull { it.currentBalance }
+        val totalAccountBalance = if (knownBalances.isNotEmpty()) knownBalances.sum() else null
+
         val categoryBreakdown = if (monthlySpent > 0.0) {
             activeMonthTxs
                 .filter { it.type == TransactionType.DEBIT }
@@ -274,6 +423,8 @@ class MainViewModel(
         MainUiState(
             allTransactions = sortedAll,
             customCategories = customCategories,
+            accountSummaries = accountSummaries,
+            totalAccountBalance = totalAccountBalance,
             recentTransactions = sortedAll.take(6),
             filteredTransactions = filtered,
             groupedDayTransactions = groupedDays,
@@ -349,6 +500,14 @@ class MainViewModel(
         }
     }
 
+    fun setManualAccountBalance(bankName: String, accountLast4: String?, newBalance: Double) {
+        viewModelScope.launch {
+            repository.updateAccountBalance(bankName, accountLast4, newBalance)
+            val label = if (!accountLast4.isNullOrBlank()) "$bankName ••$accountLast4" else bankName
+            syncState.update { it.first to "Updated $label balance to ${FormatUtils.formatCurrency(newBalance, false)}" }
+        }
+    }
+
     fun addCustomCategory(name: String, colorHex: Long) {
         viewModelScope.launch {
             val id = repository.addCustomCategory(name, colorHex)
@@ -418,7 +577,7 @@ class MainViewModel(
             val imported = repository.syncFromSmsInbox(appContext)
             val msg = when {
                 imported > 0 -> "Imported $imported new transaction${if (imported == 1) "" else "s"} from SMS"
-                !silentIfNoNew -> "No new bank transactions found in SMS"
+                !silentIfNoNew -> "Accounts & SMS synced"
                 else -> null
             }
             syncState.update { false to msg }

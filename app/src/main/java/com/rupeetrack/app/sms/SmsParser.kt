@@ -16,7 +16,8 @@ data class ParsedTransaction(
     val rawSms: String,
     val sender: String?,
     val timestamp: Long,
-    val smsHash: String
+    val smsHash: String,
+    val availableBalance: Double? = null
 ) {
     fun toEntity(): TransactionEntity = TransactionEntity(
         amount = amount,
@@ -29,9 +30,17 @@ data class ParsedTransaction(
         rawSms = rawSms,
         sender = sender,
         smsHash = smsHash,
-        isManual = false
+        isManual = false,
+        availableBalance = availableBalance
     )
 }
+
+data class ParsedBalanceAlert(
+    val bankName: String,
+    val accountLast4: String?,
+    val balance: Double,
+    val timestamp: Long
+)
 
 object SmsParser {
 
@@ -177,6 +186,7 @@ object SmsParser {
         val accountLast4 = extractAccountLast4(cleaned)
         val merchant = extractMerchant(cleaned, type)
         val category = categorize(merchant, cleaned, type)
+        val availableBalance = extractAvailableBalance(cleaned)
         val hash = computeHash(sender, cleaned, timestamp)
 
         return ParsedTransaction(
@@ -189,7 +199,57 @@ object SmsParser {
             rawSms = body.trim(),
             sender = sender,
             timestamp = timestamp,
-            smsHash = hash
+            smsHash = hash,
+            availableBalance = availableBalance
+        )
+    }
+
+    private val AVAILABLE_BALANCE_PATTERN = Regex(
+        """(?i)\b(?:avl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|avail\.?\s*bal(?:ance)?|clear\s+bal(?:ance)?|clr\.?\s*bal(?:ance)?|closing\s+bal(?:ance)?|total\s+bal(?:ance)?|net\s+bal(?:ance)?|bal(?:ance)?|avl\.?\s*lmt|avl\.?\s*limit|available\s+limit)\s*(?:is|as\s+on\s+[\d\-/a-zA-Z]+\s+is|:|-|of)?\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)"""
+    )
+
+    private val BALANCE_ENQUIRY_PATTERN = Regex(
+        """(?i)\b(?:available\s+bal(?:ance)?|avl\.?\s*bal(?:ance)?|closing\s+bal(?:ance)?|clear\s+bal(?:ance)?|total\s+bal(?:ance)?|current\s+bal(?:ance)?)\b.{0,45}?\b(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)"""
+    )
+
+    fun extractAvailableBalance(text: String): Double? {
+        val cleaned = text.replace("\r", " ").replace("\n", " ").replace(Regex("""\s+"""), " ")
+        val directMatch = AVAILABLE_BALANCE_PATTERN.find(cleaned)
+        if (directMatch != null) {
+            val value = directMatch.groupValues[1].replace(",", "").toDoubleOrNull()
+            if (value != null && value >= 0.0 && value < 1_000_000_000.0) return value
+        }
+        val enquiryMatch = BALANCE_ENQUIRY_PATTERN.find(cleaned)
+        if (enquiryMatch != null) {
+            val value = enquiryMatch.groupValues[1].replace(",", "").toDoubleOrNull()
+            if (value != null && value >= 0.0 && value < 1_000_000_000.0) return value
+        }
+        return null
+    }
+
+    /**
+     * Parses standalone balance-enquiry SMS messages (e.g. "Your available balance in A/c XX3723 is Rs.4,485.00")
+     * without treating them as debit/credit transactions.
+     */
+    fun parseBalanceAlert(
+        body: String,
+        sender: String? = null,
+        timestamp: Long = System.currentTimeMillis()
+    ): ParsedBalanceAlert? {
+        val cleaned = body.replace("\r", " ").replace("\n", " ").replace(Regex("""\s+"""), " ").trim()
+        if (cleaned.length < 15) return null
+        if (OTP_PATTERN.containsMatchIn(cleaned)) return null
+        if (SPAM_OR_NON_TXN_PATTERN.containsMatchIn(cleaned)) return null
+        // Must explicitly mention balance/limit phrase
+        val balance = extractAvailableBalance(cleaned) ?: return null
+        val bankName = detectBank(cleaned, sender)
+        val accountLast4 = extractAccountLast4(cleaned)
+        if (bankName == "Bank" && accountLast4 == null) return null
+        return ParsedBalanceAlert(
+            bankName = bankName,
+            accountLast4 = accountLast4,
+            balance = balance,
+            timestamp = timestamp
         )
     }
 

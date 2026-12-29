@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -45,6 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.ui.MainViewModel
+import com.rupeetrack.app.ui.accounts.AccountDetailScreen
+import com.rupeetrack.app.ui.accounts.AllAccountsScreen
 import com.rupeetrack.app.ui.analytics.AnalyticsScreen
 import com.rupeetrack.app.ui.components.AddCashSheet
 import com.rupeetrack.app.ui.components.TransactionDetailSheet
@@ -82,6 +86,8 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var selectedAccountKey by remember { mutableStateOf<String?>(null) }
+    var showAllAccounts by remember { mutableStateOf(false) }
     var showAddCashSheet by remember { mutableStateOf(false) }
     var wasReadSmsGranted by remember { mutableStateOf(hasReadSmsPermission(context)) }
     var hasRequestedOnLaunch by remember { mutableStateOf(false) }
@@ -96,7 +102,6 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
         }
     }
 
-    // On first open: auto-sync all SMS if allowed, otherwise request SMS permission right away
     LaunchedEffect(Unit) {
         if (hasReadSmsPermission(context)) {
             wasReadSmsGranted = true
@@ -109,8 +114,6 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
         }
     }
 
-    // If user goes to Settings -> Allow restricted settings -> SMS -> Allow and comes back,
-    // immediately read all SMS from inbox on resume
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -142,34 +145,26 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
         }
     }
 
+    val isShowingAccountScreen = selectedAccountKey != null || showAllAccounts
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            if (selectedTab == 0) {
+            if (selectedTab == 0 && !isShowingAccountScreen) {
                 ExtendedFloatingActionButton(
                     onClick = { showAddCashSheet = true },
                     shape = RoundedCornerShape(12.dp),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null
-                        )
-                    },
-                    text = {
-                        Text(
-                            text = "Cash",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    icon = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text(text = "Cash", fontWeight = FontWeight.Bold) }
                 )
             }
         },
         bottomBar = {
-            androidx.compose.foundation.layout.Column {
-                androidx.compose.material3.HorizontalDivider(
+            Column {
+                HorizontalDivider(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                     thickness = 1.dp
                 )
@@ -179,13 +174,12 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
                 ) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        icon = {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.ReceiptLong,
-                                contentDescription = "Home"
-                            )
+                        onClick = {
+                            selectedTab = 0
+                            selectedAccountKey = null
+                            showAllAccounts = false
                         },
+                        icon = { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = "Home") },
                         label = { Text("Home", fontWeight = FontWeight.SemiBold) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -195,7 +189,11 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
+                        onClick = {
+                            selectedTab = 1
+                            selectedAccountKey = null
+                            showAllAccounts = false
+                        },
                         icon = { Icon(Icons.Rounded.DonutLarge, contentDescription = "Analytics") },
                         label = { Text("Analytics", fontWeight = FontWeight.SemiBold) },
                         colors = NavigationBarItemDefaults.colors(
@@ -208,8 +206,38 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
             }
         }
     ) { innerPadding ->
-        when (selectedTab) {
-            0 -> HomeScreen(
+        val selectedAccount = selectedAccountKey?.let { key ->
+            uiState.accountSummaries.find { it.accountKey == key }
+        }
+
+        when {
+            selectedAccount != null -> AccountDetailScreen(
+                account = selectedAccount,
+                allTransactions = uiState.allTransactions,
+                customCategories = uiState.customCategories,
+                onBack = { selectedAccountKey = null },
+                onRefreshClick = requestSmsSync,
+                onUpdateBalance = { newBal ->
+                    viewModel.setManualAccountBalance(
+                        bankName = selectedAccount.bankName,
+                        accountLast4 = selectedAccount.accountLast4,
+                        newBalance = newBal
+                    )
+                },
+                onTransactionClick = { activeTransaction = it },
+                modifier = Modifier.padding(innerPadding)
+            )
+
+            showAllAccounts -> AllAccountsScreen(
+                accounts = uiState.accountSummaries,
+                totalBalance = uiState.totalAccountBalance,
+                onBack = { showAllAccounts = false },
+                onAccountClick = { selectedAccountKey = it.accountKey },
+                onRefreshClick = requestSmsSync,
+                modifier = Modifier.padding(innerPadding)
+            )
+
+            selectedTab == 0 -> HomeScreen(
                 uiState = uiState,
                 onSearchQueryChange = viewModel::onSearchQueryChange,
                 onTypeFilterChange = viewModel::onTypeFilterChange,
@@ -217,11 +245,13 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
                 onCategoryFilterToggle = viewModel::onCategoryFilterToggle,
                 onClearFilters = viewModel::clearFilters,
                 onTransactionClick = { activeTransaction = it },
+                onAccountClick = { selectedAccountKey = it.accountKey },
+                onViewAllAccountsClick = { showAllAccounts = true },
                 onSyncSmsClick = requestSmsSync,
                 modifier = Modifier.padding(innerPadding)
             )
 
-            1 -> AnalyticsScreen(
+            else -> AnalyticsScreen(
                 uiState = uiState,
                 onShiftMonth = viewModel::shiftMonth,
                 onUpdateBudget = viewModel::setMonthlyBudget,

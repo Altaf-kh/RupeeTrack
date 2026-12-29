@@ -27,7 +27,8 @@ data class TransactionEntity(
     val isExcludedFromSpend: Boolean = false,
     val smsHash: String? = null,
     val isManual: Boolean = false,
-    val customCategoryName: String? = null
+    val customCategoryName: String? = null,
+    val availableBalance: Double? = null
 ) {
     val accountBadge: String
         get() = if (!accountLast4.isNullOrBlank()) {
@@ -35,6 +36,9 @@ data class TransactionEntity(
         } else {
             bankName
         }
+
+    val accountKey: String
+        get() = buildAccountKey(bankName, accountLast4)
 
     val displayCategoryName: String
         get() = customCategoryName?.takeIf { it.isNotBlank() } ?: category.displayName

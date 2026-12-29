@@ -72,6 +72,10 @@ import com.rupeetrack.app.ui.theme.DebitRedGlow
 import com.rupeetrack.app.ui.theme.HeroDeep
 import com.rupeetrack.app.ui.theme.HeroGlow
 import com.rupeetrack.app.ui.theme.HeroMid
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.ChevronRight
+import com.rupeetrack.app.ui.AccountSummary
+import com.rupeetrack.app.ui.components.AccountSplitCard
 import com.rupeetrack.app.ui.theme.WarningAmberGlow
 import com.rupeetrack.app.ui.theme.bankAccentColor
 import com.rupeetrack.app.ui.theme.color
@@ -88,6 +92,8 @@ fun HomeScreen(
     onCategoryFilterToggle: (TransactionCategory) -> Unit,
     onClearFilters: () -> Unit,
     onTransactionClick: (TransactionEntity) -> Unit,
+    onAccountClick: (AccountSummary) -> Unit,
+    onViewAllAccountsClick: () -> Unit,
     onSyncSmsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -229,6 +235,63 @@ fun HomeScreen(
                 isTodayFiltered = uiState.dateScope == DateScopeFilter.TODAY,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
+        }
+
+        // Accounts Carousel (Real-time bank balances matching user screenshot)
+        if (uiState.accountSummaries.isNotEmpty() && !hasActiveFilters) {
+            item(key = "accounts_carousel") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "ACCOUNTS",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.9.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onViewAllAccountsClick)
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "View all",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "View all accounts",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(uiState.accountSummaries, key = { it.accountKey }) { acc ->
+                            AccountSplitCard(
+                                account = acc,
+                                onClick = { onAccountClick(acc) },
+                                onRefreshClick = onSyncSmsClick,
+                                cardWidth = 276.dp
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Horizontal Latest Activity Paper Slips

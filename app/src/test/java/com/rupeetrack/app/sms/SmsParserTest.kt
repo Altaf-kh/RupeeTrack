@@ -310,4 +310,49 @@ class SmsParserTest {
         assertEquals("₹1,25,000", FormatUtils.formatCurrency(125000.0, showDecimalsIfNonZero = false))
         assertEquals("₹3,499.50", FormatUtils.formatCurrency(3499.5, showDecimalsIfNonZero = true))
     }
+
+    // ==================== ACCOUNT BALANCE EXTRACTION ====================
+
+    @Test
+    fun transactionSms_extractsAvailableBalanceSeparatelyFromAmount() {
+        val hdfc = SmsParser.parse(
+            "INR 85,000.00 credited to HDFC Bank A/c **4821 on 28-12-26 towards SALARY. Avl Bal: INR 1,12,450.00",
+            sender = "AD-HDFCBK",
+            timestamp = fixedTime
+        )
+        assertNotNull(hdfc)
+        assertEquals(85000.0, hdfc!!.amount, 0.001)
+        assertEquals(112450.0, hdfc.availableBalance!!, 0.001)
+
+        val sbi = SmsParser.parse(
+            "Dear Customer, Rs.5,000.00 withdrawn at ATM S1NW001 from A/c X9012 on 27Dec26. Avl Bal Rs.19,320.50.",
+            sender = "JM-ATMSBI",
+            timestamp = fixedTime
+        )
+        assertNotNull(sbi)
+        assertEquals(5000.0, sbi!!.amount, 0.001)
+        assertEquals(19320.50, sbi.availableBalance!!, 0.001)
+
+        val kotak = SmsParser.parse(
+            "Sent Rs.250.00 from Kotak Bank A/c X3723 to tea@ybl on 10-12-26. Avl Bal: Rs.4,485.00",
+            sender = "JM-KOTAKB",
+            timestamp = fixedTime
+        )
+        assertNotNull(kotak)
+        assertEquals(250.0, kotak!!.amount, 0.001)
+        assertEquals("3723", kotak.accountLast4)
+        assertEquals(4485.0, kotak.availableBalance!!, 0.001)
+    }
+
+    @Test
+    fun balanceOnlySms_parsedAsBalanceAlertNotTransaction() {
+        val sms = "Your available balance in A/c XX3723 as on 29-12-26 is Rs.4,485.00."
+        assertNull(SmsParser.parse(sms, sender = "VK-KOTAKB", timestamp = fixedTime))
+
+        val alert = SmsParser.parseBalanceAlert(sms, sender = "VK-KOTAKB", timestamp = fixedTime)
+        assertNotNull(alert)
+        assertEquals("Kotak", alert!!.bankName)
+        assertEquals("3723", alert.accountLast4)
+        assertEquals(4485.0, alert.balance, 0.001)
+    }
 }
