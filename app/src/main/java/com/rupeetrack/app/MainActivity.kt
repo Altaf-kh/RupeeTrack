@@ -225,6 +225,7 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
                 uiState = uiState,
                 onShiftMonth = viewModel::shiftMonth,
                 onUpdateBudget = viewModel::setMonthlyBudget,
+                onTransactionClick = { activeTransaction = it },
                 modifier = Modifier.padding(innerPadding)
             )
         }

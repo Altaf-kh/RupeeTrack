@@ -63,14 +63,14 @@ import com.rupeetrack.app.ui.components.DailyBarChart
 import com.rupeetrack.app.ui.components.InteractiveDonutChart
 import com.rupeetrack.app.ui.components.PaperCard
 import com.rupeetrack.app.ui.components.PaperDashedDivider
+import androidx.compose.material.icons.rounded.ChevronRight
+import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.ui.theme.CreditGreen
 import com.rupeetrack.app.ui.theme.DebitRed
 import com.rupeetrack.app.ui.theme.HeroGlow
 import com.rupeetrack.app.ui.theme.WarningAmber
 import com.rupeetrack.app.ui.theme.WarningAmberSoft
 import com.rupeetrack.app.ui.theme.CategoryCircleIcon
-import com.rupeetrack.app.ui.theme.color
-import com.rupeetrack.app.ui.theme.icon
 import com.rupeetrack.app.util.FormatUtils
 
 @Composable
@@ -78,10 +78,28 @@ fun AnalyticsScreen(
     uiState: MainUiState,
     onShiftMonth: (Long) -> Unit,
     onUpdateBudget: (Double) -> Unit,
+    onTransactionClick: (TransactionEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedCategory by remember(uiState.selectedMonth) { mutableStateOf<TransactionCategory?>(null) }
+    var selectedCategoryKey by remember(uiState.selectedMonth) { mutableStateOf<String?>(null) }
+    var openedCategory by remember { mutableStateOf<CategorySpend?>(null) }
     var showBudgetDialog by remember { mutableStateOf(false) }
+
+    openedCategory?.let { cat ->
+        CategoryDetailScreen(
+            categoryKey = cat.key,
+            category = cat.category,
+            customCategoryName = cat.customCategoryName,
+            displayName = cat.displayName,
+            initialMonth = uiState.selectedMonth,
+            allTransactions = uiState.allTransactions,
+            customCategories = uiState.customCategories,
+            onBack = { openedCategory = null },
+            onTransactionClick = onTransactionClick,
+            modifier = modifier
+        )
+        return
+    }
 
     LazyColumn(
         modifier = modifier
@@ -224,8 +242,8 @@ fun AnalyticsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (selectedCategory != null) {
-                            TextButton(onClick = { selectedCategory = null }) {
+                        if (selectedCategoryKey != null) {
+                            TextButton(onClick = { selectedCategoryKey = null }) {
                                 Text("Reset")
                             }
                         }
@@ -234,8 +252,8 @@ fun AnalyticsScreen(
                     InteractiveDonutChart(
                         items = uiState.categoryBreakdown,
                         totalSpent = uiState.monthlySpent,
-                        selectedCategory = selectedCategory,
-                        onSelectCategory = { selectedCategory = it },
+                        selectedCategoryKey = selectedCategoryKey,
+                        onSelectCategoryKey = { selectedCategoryKey = it },
                         chartSize = 236.dp
                     )
 
@@ -257,30 +275,40 @@ fun AnalyticsScreen(
             }
         }
 
-        // Category Ledger Rows
+        // Category Summary Ledger Cards (tap any card to view monthly trend + date-wise list!)
         if (uiState.categoryBreakdown.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "SPENDING BY CATEGORY",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 2.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "SPENDING BY CATEGORY",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Tap to view all →",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     PaperDashedDivider()
                 }
             }
 
-            items(uiState.categoryBreakdown, key = { it.category.name }) { item ->
+            items(uiState.categoryBreakdown, key = { it.key }) { item ->
                 CategoryLegendRow(
                     item = item,
-                    isSelected = selectedCategory == item.category,
-                    onClick = {
-                        selectedCategory = if (selectedCategory == item.category) null else item.category
-                    }
+                    isSelected = selectedCategoryKey == item.key,
+                    onClick = { openedCategory = item }
                 )
             }
         }
@@ -514,11 +542,11 @@ private fun CategoryLegendRow(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val catColor = item.category.color()
+    val catColor = item.resolvedColor()
     val animatedShare by animateFloatAsState(
         targetValue = (item.percentage / 100f).coerceIn(0.02f, 1f),
         animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
-        label = "share_${item.category.name}"
+        label = "share_${item.key}"
     )
 
     PaperCard(
@@ -540,18 +568,20 @@ private fun CategoryLegendRow(
             ) {
                 CategoryCircleIcon(
                     category = item.category,
-                    size = 40.dp,
-                    iconSize = 20.dp
+                    customCategoryName = item.customCategoryName,
+                    customColor = catColor,
+                    size = 42.dp,
+                    iconSize = 21.dp
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.category.displayName,
+                        text = item.displayName,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${item.count} entry${if (item.count == 1) "" else "s"}",
+                        text = "${item.count} ${if (item.count == 1) "Spend" else "Spends"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -566,14 +596,25 @@ private fun CategoryLegendRow(
                         ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = "${"%.1f".format(item.percentage)}%",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = catColor
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "${"%.1f".format(item.percentage)}% • View",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
 

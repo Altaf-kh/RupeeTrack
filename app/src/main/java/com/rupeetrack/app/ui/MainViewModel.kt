@@ -1,6 +1,8 @@
 package com.rupeetrack.app.ui
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,6 +12,8 @@ import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.local.TransactionType
 import com.rupeetrack.app.data.preferences.BudgetPreferences
 import com.rupeetrack.app.data.repository.TransactionRepository
+import com.rupeetrack.app.ui.theme.color
+import com.rupeetrack.app.ui.theme.resolveCategoryColor
 import com.rupeetrack.app.util.FormatUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,11 +39,33 @@ enum class DateScopeFilter(val label: String) {
     WEEK("7 Days")
 }
 
+fun TransactionEntity.categoryGroupKey(): String {
+    val custom = customCategoryName?.trim()
+    return if (!custom.isNullOrEmpty()) {
+        "custom:${custom.lowercase(Locale.ENGLISH)}"
+    } else {
+        "builtin:${category.name}"
+    }
+}
+
 data class CategorySpend(
+    val key: String,
     val category: TransactionCategory,
+    val customCategoryName: String? = null,
+    val displayName: String = category.displayName,
+    val colorArgb: Long? = null,
     val amount: Double,
     val percentage: Float,
     val count: Int
+) {
+    fun resolvedColor(): Color = colorArgb?.let { Color(it.toInt()) } ?: category.color()
+}
+
+data class MonthlyCategoryPoint(
+    val yearMonth: YearMonth,
+    val label: String,
+    val amount: Double,
+    val isSelected: Boolean
 )
 
 data class DailySpendPoint(
@@ -219,14 +245,22 @@ class MainViewModel(
         }
         val safeDailyBudgetLeft = ((budgetLimit - monthlySpent).coerceAtLeast(0.0)) / remainingDaysInMonth
 
+        // Group by BOTH built-in and custom category name
         val categoryBreakdown = if (monthlySpent > 0.0) {
             activeMonthTxs
                 .filter { it.type == TransactionType.DEBIT }
-                .groupBy { it.category }
-                .map { (cat, list) ->
+                .groupBy { it.categoryGroupKey() }
+                .map { (key, list) ->
+                    val sample = list.first()
                     val sum = list.sumOf { it.amount }
+                    val customName = sample.customCategoryName?.takeIf { it.isNotBlank() }
+                    val resolvedColor = resolveCategoryColor(sample.category, customName, customCategories)
                     CategorySpend(
-                        category = cat,
+                        key = key,
+                        category = sample.category,
+                        customCategoryName = customName,
+                        displayName = customName ?: sample.category.displayName,
+                        colorArgb = if (customName != null) resolvedColor.toArgb().toLong() else null,
                         amount = sum,
                         percentage = ((sum / monthlySpent) * 100.0).toFloat(),
                         count = list.size

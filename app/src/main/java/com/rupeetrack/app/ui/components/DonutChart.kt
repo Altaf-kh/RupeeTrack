@@ -29,9 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.rupeetrack.app.data.local.TransactionCategory
 import com.rupeetrack.app.ui.CategorySpend
-import com.rupeetrack.app.ui.theme.color
 import com.rupeetrack.app.util.FormatUtils
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -40,8 +38,8 @@ import kotlin.math.hypot
 fun InteractiveDonutChart(
     items: List<CategorySpend>,
     totalSpent: Double,
-    selectedCategory: TransactionCategory?,
-    onSelectCategory: (TransactionCategory?) -> Unit,
+    selectedCategoryKey: String?,
+    onSelectCategoryKey: (String?) -> Unit,
     modifier: Modifier = Modifier,
     chartSize: Dp = 232.dp
 ) {
@@ -51,7 +49,7 @@ fun InteractiveDonutChart(
         label = "donut_progress"
     )
 
-    val selectedItem = items.find { it.category == selectedCategory }
+    val selectedItem = items.find { it.key == selectedCategoryKey }
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val inkOutline = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
     val totalDegrees = 360f
@@ -64,7 +62,7 @@ fun InteractiveDonutChart(
         Canvas(
             modifier = Modifier
                 .size(chartSize)
-                .pointerInput(items, selectedCategory) {
+                .pointerInput(items, selectedCategoryKey) {
                     detectTapGestures { tapOffset ->
                         if (items.isEmpty() || totalSpent <= 0.0) return@detectTapGestures
                         val cx = size.width / 2f
@@ -76,7 +74,7 @@ fun InteractiveDonutChart(
                         val innerRadius = outerRadius * 0.50f
 
                         if (distance < innerRadius || distance > outerRadius) {
-                            onSelectCategory(null)
+                            onSelectCategoryKey(null)
                             return@detectTapGestures
                         }
 
@@ -84,16 +82,16 @@ fun InteractiveDonutChart(
                         if (angle < 0f) angle += 360f
 
                         var cumulative = 0f
-                        var tapped: TransactionCategory? = null
+                        var tappedKey: String? = null
                         for (item in items) {
                             val sweep = (item.percentage / 100f) * totalDegrees
                             if (angle in cumulative..(cumulative + sweep)) {
-                                tapped = item.category
+                                tappedKey = item.key
                                 break
                             }
                             cumulative += sweep
                         }
-                        onSelectCategory(if (tapped == selectedCategory) null else tapped)
+                        onSelectCategoryKey(if (tappedKey == selectedCategoryKey) null else tappedKey)
                     }
                 }
         ) {
@@ -127,10 +125,10 @@ fun InteractiveDonutChart(
             items.forEach { item ->
                 val rawSweep = (item.percentage / 100f) * totalDegrees * animationProgress
                 val sweep = (rawSweep - gapDegrees).coerceAtLeast(1.2f)
-                val isSelected = item.category == selectedCategory
+                val isSelected = item.key == selectedCategoryKey
                 val strokeWidth = if (isSelected) baseStroke + selectedExtra else baseStroke
-                val alpha = if (selectedCategory == null || isSelected) 1f else 0.30f
-                val sliceColor = item.category.color()
+                val alpha = if (selectedCategoryKey == null || isSelected) 1f else 0.30f
+                val sliceColor = item.resolvedColor()
 
                 drawArc(
                     color = sliceColor.copy(alpha = alpha),
@@ -157,9 +155,9 @@ fun InteractiveDonutChart(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (selectedItem != null) {
                     Text(
-                        text = selectedItem.category.displayName,
+                        text = selectedItem.displayName,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = selectedItem.category.color(),
+                        color = selectedItem.resolvedColor(),
                         textAlign = TextAlign.Center,
                         maxLines = 1
                     )
