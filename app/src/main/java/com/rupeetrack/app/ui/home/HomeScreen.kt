@@ -131,18 +131,14 @@ fun HomeScreen(
                             containerColor = HeroMid,
                             borderColor = HeroDeep
                         ) {
-                            Box(
-                                modifier = Modifier.size(40.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "₹",
-                                    color = HeroGlow,
-                                    fontFamily = FontFamily.Serif,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(
+                                    id = com.rupeetrack.app.R.drawable.ic_brand_passbook
+                                ),
+                                contentDescription = "RupeeTrack",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.size(42.dp)
+                            )
                         }
                         Column {
                             Text(
