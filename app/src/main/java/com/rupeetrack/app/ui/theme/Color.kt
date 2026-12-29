@@ -2,36 +2,45 @@ package com.rupeetrack.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val TealPrimary = Color(0xFF0F4C5C)
-val TealPrimaryContainer = Color(0xFFD6EEF3)
-val TealOnPrimaryContainer = Color(0xFF042A34)
+// Core brand & hero gradient palette (CRED / Jupiter inspired Midnight Teal)
+val HeroDeep = Color(0xFF051F26)
+val HeroMid = Color(0xFF0B414F)
+val HeroLight = Color(0xFF136B7C)
+val HeroGlow = Color(0xFF2EC4B6)
 
-val TealSecondary = Color(0xFF1F7A8C)
-val BackgroundLight = Color(0xFFF5F7F8)
+val TealPrimary = Color(0xFF0B4B59)
+val TealPrimaryContainer = Color(0xFFD5EFF4)
+val TealOnPrimaryContainer = Color(0xFF052730)
+val TealSecondary = Color(0xFF147D8F)
+
+// Light mode layered surfaces
+val BackgroundLight = Color(0xFFF1F5F8)
 val SurfaceLight = Color(0xFFFFFFFF)
-val SurfaceVariantLight = Color(0xFFEAEEF0)
-val OnSurfaceLight = Color(0xFF132024)
-val OnSurfaceMutedLight = Color(0xFF5D6F75)
-val OutlineLight = Color(0xFFD4DDE0)
+val SurfaceVariantLight = Color(0xFFE9EFF3)
+val OnSurfaceLight = Color(0xFF0F1C22)
+val OnSurfaceMutedLight = Color(0xFF5A6D77)
+val OutlineLight = Color(0xFFDCE4EA)
 
-val BackgroundDark = Color(0xFF0E1416)
-val SurfaceDark = Color(0xFF161F22)
-val SurfaceVariantDark = Color(0xFF212E32)
-val OnSurfaceDark = Color(0xFFE7EFF1)
-val OnSurfaceMutedDark = Color(0xFF91A4AA)
-val OutlineDark = Color(0xFF2E3E44)
+// Dark mode deep carbon surfaces
+val BackgroundDark = Color(0xFF090F12)
+val SurfaceDark = Color(0xFF121C22)
+val SurfaceVariantDark = Color(0xFF1C2931)
+val OnSurfaceDark = Color(0xFFE9F1F4)
+val OnSurfaceMutedDark = Color(0xFF8EA3AE)
+val OutlineDark = Color(0xFF24343E)
 
 // Semantic financial colors
-val CreditGreen = Color(0xFF15803D)
-val CreditGreenLight = Color(0xFFDCFCE7)
-val CreditGreenDark = Color(0xFF4ADE80)
+val CreditGreen = Color(0xFF059669)
+val CreditGreenSoft = Color(0xFFECFDF5)
+val CreditGreenGlow = Color(0xFF34D399)
 
 val DebitRed = Color(0xFFDC2626)
-val DebitRedLight = Color(0xFFFEE2E2)
-val DebitRedDark = Color(0xFFF87171)
+val DebitRedSoft = Color(0xFFFEF2F2)
+val DebitRedGlow = Color(0xFFF87171)
 
 val WarningAmber = Color(0xFFD97706)
-val WarningAmberLight = Color(0xFFFEF3C7)
+val WarningAmberSoft = Color(0xFFFFFBEB)
+val WarningAmberGlow = Color(0xFFFBBF24)
 
 // Category chart palette
 val CatFood = Color(0xFFEA580C)

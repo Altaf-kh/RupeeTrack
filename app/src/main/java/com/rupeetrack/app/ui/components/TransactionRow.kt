@@ -1,5 +1,6 @@
 package com.rupeetrack.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,6 +32,7 @@ import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.local.TransactionType
 import com.rupeetrack.app.ui.theme.CreditGreen
 import com.rupeetrack.app.ui.theme.DebitRed
+import com.rupeetrack.app.ui.theme.bankAccentColor
 import com.rupeetrack.app.ui.theme.color
 import com.rupeetrack.app.ui.theme.icon
 import com.rupeetrack.app.util.FormatUtils
@@ -42,33 +45,49 @@ fun TransactionRow(
 ) {
     val isCredit = transaction.type == TransactionType.CREDIT
     val catColor = transaction.category.color()
+    val bankColor = bankAccentColor(transaction.bankName)
+
     val amountColor = when {
         transaction.isExcludedFromSpend -> MaterialTheme.colorScheme.onSurfaceVariant
         isCredit -> CreditGreen
         else -> DebitRed
     }
+    val amountBg = when {
+        transaction.isExcludedFromSpend -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        isCredit -> CreditGreen.copy(alpha = 0.10f)
+        else -> DebitRed.copy(alpha = 0.09f)
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .alpha(if (transaction.isExcludedFromSpend) 0.65f else 1f),
-        shape = RoundedCornerShape(16.dp),
+            .alpha(if (transaction.isExcludedFromSpend) 0.62f else 1f),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 13.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Squircle category icon with subtle vertical tint gradient
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(catColor.copy(alpha = 0.14f)),
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                catColor.copy(alpha = 0.22f),
+                                catColor.copy(alpha = 0.09f)
+                            )
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -97,18 +116,29 @@ fun TransactionRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Bank / Account badge
+                    // Bank / Account badge with brand-colored dot
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
+                        color = bankColor.copy(alpha = 0.10f)
                     ) {
-                        Text(
-                            text = transaction.accountBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(bankColor)
+                            )
+                            Text(
+                                text = transaction.accountBadge,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                maxLines = 1
+                            )
+                        }
                     }
 
                     Text(
@@ -145,19 +175,30 @@ fun TransactionRow(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = FormatUtils.formatSignedCurrency(transaction.amount, isCredit),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        textDecoration = if (transaction.isExcludedFromSpend) {
-                            TextDecoration.LineThrough
-                        } else {
-                            TextDecoration.None
-                        }
-                    ),
-                    color = amountColor
-                )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = amountBg
+                ) {
+                    Text(
+                        text = FormatUtils.formatSignedCurrency(transaction.amount, isCredit),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                            textDecoration = if (transaction.isExcludedFromSpend) {
+                                TextDecoration.LineThrough
+                            } else {
+                                TextDecoration.None
+                            }
+                        ),
+                        color = amountColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+
                 Text(
                     text = transaction.category.displayName,
                     style = MaterialTheme.typography.labelSmall,

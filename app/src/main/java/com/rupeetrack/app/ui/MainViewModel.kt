@@ -19,11 +19,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
 
 enum class TypeFilter(val label: String) {
     ALL("All"),
     CREDIT("Credit"),
     DEBIT("Debit")
+}
+
+enum class DateScopeFilter(val label: String) {
+    ALL("All Time"),
+    TODAY("Today"),
+    WEEK("7 Days")
 }
 
 data class CategorySpend(
@@ -33,19 +41,36 @@ data class CategorySpend(
     val count: Int
 )
 
+data class DailySpendPoint(
+    val date: LocalDate,
+    val label: String,
+    val amount: Double,
+    val isToday: Boolean
+)
+
+data class DayTransactionGroup(
+    val date: LocalDate,
+    val transactions: List<TransactionEntity>,
+    val totalDebit: Double,
+    val totalCredit: Double
+)
+
 data class FilterState(
     val searchQuery: String = "",
     val typeFilter: TypeFilter = TypeFilter.ALL,
+    val dateScope: DateScopeFilter = DateScopeFilter.ALL,
     val categoryFilter: TransactionCategory? = null,
     val selectedMonth: YearMonth = YearMonth.now()
 )
 
 data class MainUiState(
     val allTransactions: List<TransactionEntity> = emptyList(),
+    val recentTransactions: List<TransactionEntity> = emptyList(),
     val filteredTransactions: List<TransactionEntity> = emptyList(),
-    val groupedTransactions: List<Pair<LocalDate, List<TransactionEntity>>> = emptyList(),
+    val groupedDayTransactions: List<DayTransactionGroup> = emptyList(),
     val searchQuery: String = "",
     val typeFilter: TypeFilter = TypeFilter.ALL,
+    val dateScope: DateScopeFilter = DateScopeFilter.ALL,
     val categoryFilter: TransactionCategory? = null,
     val selectedMonth: YearMonth = YearMonth.now(),
     val monthlyBudgetLimit: Double = BudgetPreferences.DEFAULT_MONTHLY_BUDGET,
@@ -53,6 +78,12 @@ data class MainUiState(
     val monthlyIncome: Double = 0.0,
     val monthlyExcludedCount: Int = 0,
     val monthlyExcludedAmount: Double = 0.0,
+    val todaySpent: Double = 0.0,
+    val todayIncome: Double = 0.0,
+    val todayCount: Int = 0,
+    val yesterdaySpent: Double = 0.0,
+    val safeDailyBudgetLeft: Double = 0.0,
+    val dailySpendLast7Days: List<DailySpendPoint> = emptyList(),
     val categoryBreakdown: List<CategorySpend> = emptyList(),
     val isSyncing: Boolean = false,
     val statusMessage: String? = null
@@ -65,6 +96,9 @@ data class MainUiState(
 
     val isBudgetExceeded: Boolean
         get() = budgetProgress >= 1.0f && monthlyBudgetLimit > 0.0
+
+    val monthlyNet: Double
+        get() = monthlyIncome - monthlySpent
 }
 
 class MainViewModel(
@@ -80,10 +114,25 @@ class MainViewModel(
         filterState,
         syncState
     ) { transactions, budgetLimit, filter, (isSyncing, statusMsg) ->
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1)
+        val weekStart = today.minusDays(6)
+
+        // Strictly newest-first sorting for Recent Transactions
+        val sortedAll = transactions.sortedWith(
+            compareByDescending<TransactionEntity> { it.timestamp }.thenByDescending { it.id }
+        )
+
         val query = filter.searchQuery.trim().lowercase()
         val cleanNumericQuery = query.replace(",", "").replace("₹", "").trim()
 
-        val filtered = transactions.filter { tx ->
+        val filtered = sortedAll.filter { tx ->
+            val txDate = FormatUtils.toLocalDate(tx.timestamp)
+            val matchesDate = when (filter.dateScope) {
+                DateScopeFilter.ALL -> true
+                DateScopeFilter.TODAY -> txDate == today
+                DateScopeFilter.WEEK -> !txDate.isBefore(weekStart)
+            }
             val matchesType = when (filter.typeFilter) {
                 TypeFilter.ALL -> true
                 TypeFilter.CREDIT -> tx.type == TransactionType.CREDIT
@@ -101,18 +150,58 @@ class MainViewModel(
                     (cleanNumericQuery.isNotEmpty() && tx.amount.toString().contains(cleanNumericQuery)) ||
                     (cleanNumericQuery.isNotEmpty() && tx.amount.toInt().toString().contains(cleanNumericQuery))
             }
-            matchesType && matchesCategory && matchesQuery
+            matchesDate && matchesType && matchesCategory && matchesQuery
         }
 
-        val grouped = filtered
+        val groupedDays = filtered
             .groupBy { FormatUtils.toLocalDate(it.timestamp) }
             .entries
             .sortedByDescending { it.key }
-            .map { it.key to it.value }
+            .map { (date, list) ->
+                val activeDay = list.filterNot { it.isExcludedFromSpend }
+                DayTransactionGroup(
+                    date = date,
+                    transactions = list.sortedWith(
+                        compareByDescending<TransactionEntity> { it.timestamp }.thenByDescending { it.id }
+                    ),
+                    totalDebit = activeDay.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount },
+                    totalCredit = activeDay.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
+                )
+            }
+
+        // Daily pulse (Today / Yesterday)
+        val todayTxs = sortedAll.filter { FormatUtils.toLocalDate(it.timestamp) == today }
+        val activeToday = todayTxs.filterNot { it.isExcludedFromSpend }
+        val todaySpent = activeToday.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+        val todayIncome = activeToday.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
+        val yesterdaySpent = sortedAll
+            .filter { FormatUtils.toLocalDate(it.timestamp) == yesterday && !it.isExcludedFromSpend && it.type == TransactionType.DEBIT }
+            .sumOf { it.amount }
+
+        // Last 7 days daily spend series
+        val debitByDate = sortedAll
+            .filter { !it.isExcludedFromSpend && it.type == TransactionType.DEBIT }
+            .groupBy { FormatUtils.toLocalDate(it.timestamp) }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+
+        val dailySpendLast7Days = (6 downTo 0).map { daysAgo ->
+            val d = today.minusDays(daysAgo.toLong())
+            val label = if (d == today) {
+                "Today"
+            } else {
+                d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).take(3)
+            }
+            DailySpendPoint(
+                date = d,
+                label = label,
+                amount = debitByDate[d] ?: 0.0,
+                isToday = d == today
+            )
+        }
 
         // Monthly analytics for selectedMonth
         val (monthStart, monthEnd) = FormatUtils.monthRangeMillis(filter.selectedMonth)
-        val monthTxs = transactions.filter { it.timestamp in monthStart until monthEnd }
+        val monthTxs = sortedAll.filter { it.timestamp in monthStart until monthEnd }
         val activeMonthTxs = monthTxs.filterNot { it.isExcludedFromSpend }
         val excludedMonthTxs = monthTxs.filter { it.isExcludedFromSpend }
 
@@ -122,6 +211,14 @@ class MainViewModel(
         val monthlyIncome = activeMonthTxs
             .filter { it.type == TransactionType.CREDIT }
             .sumOf { it.amount }
+
+        val currentYearMonth = YearMonth.now()
+        val remainingDaysInMonth = if (filter.selectedMonth == currentYearMonth) {
+            (filter.selectedMonth.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+        } else {
+            filter.selectedMonth.lengthOfMonth().coerceAtLeast(1)
+        }
+        val safeDailyBudgetLeft = ((budgetLimit - monthlySpent).coerceAtLeast(0.0)) / remainingDaysInMonth
 
         val categoryBreakdown = if (monthlySpent > 0.0) {
             activeMonthTxs
@@ -142,11 +239,13 @@ class MainViewModel(
         }
 
         MainUiState(
-            allTransactions = transactions,
+            allTransactions = sortedAll,
+            recentTransactions = sortedAll.take(6),
             filteredTransactions = filtered,
-            groupedTransactions = grouped,
+            groupedDayTransactions = groupedDays,
             searchQuery = filter.searchQuery,
             typeFilter = filter.typeFilter,
+            dateScope = filter.dateScope,
             categoryFilter = filter.categoryFilter,
             selectedMonth = filter.selectedMonth,
             monthlyBudgetLimit = budgetLimit,
@@ -154,6 +253,12 @@ class MainViewModel(
             monthlyIncome = monthlyIncome,
             monthlyExcludedCount = excludedMonthTxs.size,
             monthlyExcludedAmount = excludedMonthTxs.sumOf { it.amount },
+            todaySpent = todaySpent,
+            todayIncome = todayIncome,
+            todayCount = todayTxs.size,
+            yesterdaySpent = yesterdaySpent,
+            safeDailyBudgetLeft = safeDailyBudgetLeft,
+            dailySpendLast7Days = dailySpendLast7Days,
             categoryBreakdown = categoryBreakdown,
             isSyncing = isSyncing,
             statusMessage = statusMsg
@@ -178,6 +283,10 @@ class MainViewModel(
         filterState.update { it.copy(typeFilter = typeFilter) }
     }
 
+    fun onDateScopeChange(dateScope: DateScopeFilter) {
+        filterState.update { it.copy(dateScope = dateScope) }
+    }
+
     fun onCategoryFilterToggle(category: TransactionCategory) {
         filterState.update {
             it.copy(categoryFilter = if (it.categoryFilter == category) null else category)
@@ -186,7 +295,12 @@ class MainViewModel(
 
     fun clearFilters() {
         filterState.update {
-            it.copy(searchQuery = "", typeFilter = TypeFilter.ALL, categoryFilter = null)
+            it.copy(
+                searchQuery = "",
+                typeFilter = TypeFilter.ALL,
+                dateScope = DateScopeFilter.ALL,
+                categoryFilter = null
+            )
         }
     }
 

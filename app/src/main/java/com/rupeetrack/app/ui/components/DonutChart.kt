@@ -1,18 +1,22 @@
 package com.rupeetrack.app.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
@@ -26,7 +30,6 @@ import com.rupeetrack.app.data.local.TransactionCategory
 import com.rupeetrack.app.ui.CategorySpend
 import com.rupeetrack.app.ui.theme.color
 import com.rupeetrack.app.util.FormatUtils
-import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -37,18 +40,18 @@ fun InteractiveDonutChart(
     selectedCategory: TransactionCategory?,
     onSelectCategory: (TransactionCategory?) -> Unit,
     modifier: Modifier = Modifier,
-    chartSize: Dp = 220.dp
+    chartSize: Dp = 232.dp
 ) {
     val animationProgress by animateFloatAsState(
         targetValue = 1f,
-        animationSpec = tween(durationMillis = 650),
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
         label = "donut_progress"
     )
 
     val selectedItem = items.find { it.category == selectedCategory }
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val totalDegrees = 360f
-    val gapDegrees = if (items.size > 1) 2.5f else 0f
+    val gapDegrees = if (items.size > 1) 3.2f else 0f
 
     Box(
         modifier = modifier.size(chartSize),
@@ -73,7 +76,6 @@ fun InteractiveDonutChart(
                             return@detectTapGestures
                         }
 
-                        // Angle measured clockwise starting from 12 o'clock (-90 deg)
                         var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
                         if (angle < 0f) angle += 360f
 
@@ -92,34 +94,47 @@ fun InteractiveDonutChart(
                 }
         ) {
             val baseStroke = 26.dp.toPx()
-            val selectedExtra = 8.dp.toPx()
-            val inset = (baseStroke + selectedExtra) / 2f + 4.dp.toPx()
+            val selectedExtra = 9.dp.toPx()
+            val inset = (baseStroke + selectedExtra) / 2f + 6.dp.toPx()
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             val topLeft = Offset(inset, inset)
 
-            if (items.isEmpty() || totalSpent <= 0.0) {
-                drawArc(
-                    color = trackColor,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = baseStroke, cap = StrokeCap.Butt)
-                )
-                return@Canvas
-            }
+            // Ambient background track
+            drawArc(
+                color = trackColor.copy(alpha = 0.65f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = baseStroke, cap = StrokeCap.Butt)
+            )
+
+            if (items.isEmpty() || totalSpent <= 0.0) return@Canvas
 
             var startAngle = -90f
             items.forEach { item ->
                 val rawSweep = (item.percentage / 100f) * totalDegrees * animationProgress
-                val sweep = (rawSweep - gapDegrees).coerceAtLeast(1f)
+                val sweep = (rawSweep - gapDegrees).coerceAtLeast(1.2f)
                 val isSelected = item.category == selectedCategory
                 val strokeWidth = if (isSelected) baseStroke + selectedExtra else baseStroke
-                val alpha = if (selectedCategory == null || isSelected) 1f else 0.35f
+                val alpha = if (selectedCategory == null || isSelected) 1f else 0.28f
+                val sliceColor = item.category.color()
+
+                if (isSelected) {
+                    drawArc(
+                        color = sliceColor.copy(alpha = 0.22f),
+                        startAngle = startAngle + gapDegrees / 2f,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth + 10.dp.toPx(), cap = StrokeCap.Butt)
+                    )
+                }
 
                 drawArc(
-                    color = item.category.color().copy(alpha = alpha),
+                    color = sliceColor.copy(alpha = alpha),
                     startAngle = startAngle + gapDegrees / 2f,
                     sweepAngle = sweep,
                     useCenter = false,
@@ -131,40 +146,56 @@ fun InteractiveDonutChart(
             }
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (selectedItem != null) {
-                Text(
-                    text = selectedItem.category.displayName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = selectedItem.category.color(),
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = FormatUtils.formatCurrency(selectedItem.amount, showDecimalsIfNonZero = false),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "${"%.1f".format(selectedItem.percentage)}% of spend",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Text(
-                    text = "Total Spend",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = FormatUtils.formatCurrency(totalSpent, showDecimalsIfNonZero = false),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = if (items.isNotEmpty()) "Tap slice to inspect" else "No expenses",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        // Crisp inner readout disc
+        Box(
+            modifier = Modifier
+                .size(chartSize * 0.56f)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.65f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (selectedItem != null) {
+                    Text(
+                        text = selectedItem.category.displayName,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = selectedItem.category.color(),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = FormatUtils.formatCurrency(selectedItem.amount, showDecimalsIfNonZero = false),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${"%.1f".format(selectedItem.percentage)}% share",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = "Total Spend",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = FormatUtils.formatCurrency(totalSpent, showDecimalsIfNonZero = false),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (items.isNotEmpty()) "Tap a slice" else "No expenses",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

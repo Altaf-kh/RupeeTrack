@@ -1,7 +1,9 @@
 package com.rupeetrack.app.ui.analytics
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -47,19 +48,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rupeetrack.app.data.local.TransactionCategory
 import com.rupeetrack.app.ui.CategorySpend
 import com.rupeetrack.app.ui.MainUiState
+import com.rupeetrack.app.ui.components.DailyBarChart
 import com.rupeetrack.app.ui.components.InteractiveDonutChart
 import com.rupeetrack.app.ui.theme.CreditGreen
 import com.rupeetrack.app.ui.theme.DebitRed
+import com.rupeetrack.app.ui.theme.HeroGlow
 import com.rupeetrack.app.ui.theme.WarningAmber
-import com.rupeetrack.app.ui.theme.WarningAmberLight
+import com.rupeetrack.app.ui.theme.WarningAmberSoft
 import com.rupeetrack.app.ui.theme.color
 import com.rupeetrack.app.ui.theme.icon
 import com.rupeetrack.app.util.FormatUtils
@@ -78,24 +83,24 @@ fun AnalyticsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Analytics",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    modifier = Modifier.padding(horizontal = 2.dp)
                 )
 
-                // Month Selector
+                // Month Selector Pill
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -109,7 +114,7 @@ fun AnalyticsScreen(
                         }
                         Text(
                             text = FormatUtils.formatMonthYear(uiState.selectedMonth),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         IconButton(onClick = { onShiftMonth(1) }) {
@@ -126,29 +131,52 @@ fun AnalyticsScreen(
                 spent = uiState.monthlySpent,
                 budgetLimit = uiState.monthlyBudgetLimit,
                 progress = uiState.budgetProgress,
+                safeDailyLeft = uiState.safeDailyBudgetLeft,
                 isWarning = uiState.isBudgetWarning,
                 isExceeded = uiState.isBudgetExceeded,
                 onEditClick = { showBudgetDialog = true }
             )
         }
 
-        // Income / Spend Summary Row
+        // 3-Column Flow Summary Row
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MetricMiniCard(
-                    label = "Total Spend",
-                    value = FormatUtils.formatCurrency(uiState.monthlySpent, showDecimalsIfNonZero = false),
+                    label = "Spent",
+                    value = FormatUtils.formatCurrency(uiState.monthlySpent, false),
                     accentColor = DebitRed,
                     modifier = Modifier.weight(1f)
                 )
                 MetricMiniCard(
-                    label = "Total Income",
-                    value = FormatUtils.formatCurrency(uiState.monthlyIncome, showDecimalsIfNonZero = false),
+                    label = "Income",
+                    value = FormatUtils.formatCurrency(uiState.monthlyIncome, false),
                     accentColor = CreditGreen,
                     modifier = Modifier.weight(1f)
+                )
+                MetricMiniCard(
+                    label = "Net",
+                    value = (if (uiState.monthlyNet >= 0) "+" else "-") +
+                        FormatUtils.formatCurrency(uiState.monthlyNet, false),
+                    accentColor = if (uiState.monthlyNet >= 0) CreditGreen else DebitRed,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Last 7 Days Daily Bar Chart Card
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+            ) {
+                DailyBarChart(
+                    points = uiState.dailySpendLast7Days,
+                    modifier = Modifier.padding(18.dp)
                 )
             }
         }
@@ -157,9 +185,9 @@ fun AnalyticsScreen(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
             ) {
                 Column(
                     modifier = Modifier
@@ -173,11 +201,18 @@ fun AnalyticsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Category Breakdown",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Column {
+                            Text(
+                                text = "Category Breakdown",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${uiState.categoryBreakdown.size} active categories",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (selectedCategory != null) {
                             TextButton(onClick = { selectedCategory = null }) {
                                 Text("Reset")
@@ -190,15 +225,21 @@ fun AnalyticsScreen(
                         totalSpent = uiState.monthlySpent,
                         selectedCategory = selectedCategory,
                         onSelectCategory = { selectedCategory = it },
-                        chartSize = 230.dp
+                        chartSize = 236.dp
                     )
 
                     if (uiState.monthlyExcludedCount > 0) {
-                        Text(
-                            text = "${uiState.monthlyExcludedCount} excluded txn (${FormatUtils.formatCurrency(uiState.monthlyExcludedAmount, false)}) omitted from totals",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                        ) {
+                            Text(
+                                text = "${uiState.monthlyExcludedCount} excluded (${FormatUtils.formatCurrency(uiState.monthlyExcludedAmount, false)}) omitted from totals",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -209,7 +250,7 @@ fun AnalyticsScreen(
             item {
                 Text(
                     text = "Spending by Category",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
@@ -244,16 +285,17 @@ private fun MonthlyBudgetCard(
     spent: Double,
     budgetLimit: Double,
     progress: Float,
+    safeDailyLeft: Double,
     isWarning: Boolean,
     isExceeded: Boolean,
     onEditClick: () -> Unit
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 550),
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "budget_bar"
     )
-    val barColor = when {
+    val accentColor = when {
         isExceeded -> DebitRed
         isWarning -> WarningAmber
         else -> MaterialTheme.colorScheme.primary
@@ -263,9 +305,9 @@ private fun MonthlyBudgetCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -279,34 +321,51 @@ private fun MonthlyBudgetCard(
                 Column {
                     Text(
                         text = "Monthly Budget",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "${FormatUtils.formatCurrency(spent, false)} of ${FormatUtils.formatCurrency(budgetLimit, false)}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                TextButton(onClick = onEditClick) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Set Limit")
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onEditClick)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Set Limit",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
             }
 
+            // Thick rounded progress bar
             LinearProgressIndicator(
                 progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(6.dp)),
-                color = barColor,
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(7.dp)),
+                color = accentColor,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 strokeCap = StrokeCap.Round
             )
@@ -318,30 +377,42 @@ private fun MonthlyBudgetCard(
             ) {
                 Text(
                     text = if (remaining >= 0.0) {
-                        "${FormatUtils.formatCurrency(remaining, false)} remaining"
+                        "${FormatUtils.formatCurrency(remaining, false)} left • ${FormatUtils.formatCurrency(safeDailyLeft, false)}/day"
                     } else {
                         "${FormatUtils.formatCurrency(-remaining, false)} over budget"
                     },
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = if (remaining >= 0.0) MaterialTheme.colorScheme.onSurface else DebitRed
                 )
 
-                Text(
-                    text = "$percentInt% used",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = barColor
-                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accentColor.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "$percentInt%",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = accentColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
             }
 
             if (isWarning || isExceeded) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isExceeded) DebitRed.copy(alpha = 0.12f) else WarningAmberLight
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isExceeded) DebitRed.copy(alpha = 0.11f) else WarningAmberSoft
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -371,28 +442,34 @@ private fun MonthlyBudgetCard(
 private fun MetricMiniCard(
     label: String,
     value: String,
-    accentColor: androidx.compose.ui.graphics.Color,
+    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = accentColor
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = accentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -405,60 +482,93 @@ private fun CategoryLegendRow(
     onClick: () -> Unit
 ) {
     val catColor = item.category.color()
+    val animatedShare by animateFloatAsState(
+        targetValue = (item.percentage / 100f).coerceIn(0.02f, 1f),
+        animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+        label = "share_${item.category.name}"
+    )
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) catColor.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-        tonalElevation = if (isSelected) 0.dp else 1.dp
+        shape = RoundedCornerShape(16.dp),
+        color = if (isSelected) catColor.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) catColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+        )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(catColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = item.category.icon(),
-                    contentDescription = null,
-                    tint = catColor,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(catColor.copy(alpha = 0.22f), catColor.copy(alpha = 0.08f))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = item.category.icon(),
+                        contentDescription = null,
+                        tint = catColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.category.displayName,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${item.count} transaction${if (item.count == 1) "" else "s"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = FormatUtils.formatCurrency(item.amount, false),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${"%.1f".format(item.percentage)}%",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = catColor
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.category.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "${item.count} transaction${if (item.count == 1) "" else "s"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = FormatUtils.formatCurrency(item.amount, showDecimalsIfNonZero = false),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "${"%.1f".format(item.percentage)}%",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = catColor
-                )
-            }
+
+            // Inline proportional share bar
+            LinearProgressIndicator(
+                progress = { animatedShare },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = catColor,
+                trackColor = catColor.copy(alpha = 0.14f),
+                strokeCap = StrokeCap.Round
+            )
         }
     }
 }
