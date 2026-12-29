@@ -23,6 +23,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rupeetrack.app.data.local.TransactionEntity
@@ -57,23 +61,63 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun hasReadSmsPermission(context: android.content.Context): Boolean {
+    return ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.READ_SMS
+    ) == PackageManager.PERMISSION_GRANTED
+}
+
 @Composable
 private fun RupeeTrackRoot(viewModel: MainViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var showAddCashSheet by remember { mutableStateOf(false) }
+    var wasReadSmsGranted by remember { mutableStateOf(hasReadSmsPermission(context)) }
+    var hasRequestedOnLaunch by remember { mutableStateOf(false) }
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         val readGranted = grants[Manifest.permission.READ_SMS] == true
+        wasReadSmsGranted = readGranted
         if (readGranted) {
-            viewModel.syncSmsInbox(context)
+            viewModel.syncSmsInbox(context, silentIfNoNew = false)
         }
+    }
+
+    // On first open: auto-sync all SMS if allowed, otherwise request SMS permission right away
+    LaunchedEffect(Unit) {
+        if (hasReadSmsPermission(context)) {
+            wasReadSmsGranted = true
+            viewModel.syncSmsInbox(context, silentIfNoNew = true)
+        } else if (!hasRequestedOnLaunch) {
+            hasRequestedOnLaunch = true
+            smsPermissionLauncher.launch(
+                arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
+            )
+        }
+    }
+
+    // If user goes to Settings -> Allow restricted settings -> SMS -> Allow and comes back,
+    // immediately read all SMS from inbox on resume
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val grantedNow = hasReadSmsPermission(context)
+                if (grantedNow && !wasReadSmsGranted) {
+                    viewModel.syncSmsInbox(context, silentIfNoNew = false)
+                }
+                wasReadSmsGranted = grantedNow
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(uiState.statusMessage) {
@@ -83,12 +127,9 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
     }
 
     val requestSmsSync = {
-        val hasRead = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.READ_SMS
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasRead) {
-            viewModel.syncSmsInbox(context)
+        if (hasReadSmsPermission(context)) {
+            wasReadSmsGranted = true
+            viewModel.syncSmsInbox(context, silentIfNoNew = false)
         } else {
             smsPermissionLauncher.launch(
                 arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)

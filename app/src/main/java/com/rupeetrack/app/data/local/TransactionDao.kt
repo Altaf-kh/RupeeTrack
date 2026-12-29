@@ -38,6 +38,9 @@ interface TransactionDao {
     @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE smsHash = :hash)")
     suspend fun existsByHash(hash: String): Boolean
 
+    @Query("DELETE FROM transactions WHERE smsHash LIKE 'sample_%'")
+    suspend fun deleteSampleTransactions(): Int
+
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun countAll(): Int
 }

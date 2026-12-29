@@ -223,10 +223,12 @@ fun HomeScreen(
         // Transaction List
         if (uiState.groupedTransactions.isEmpty()) {
             EmptyTransactionsState(
+                isSyncing = uiState.isSyncing,
                 hasActiveFilters = uiState.searchQuery.isNotBlank() ||
                     uiState.typeFilter != TypeFilter.ALL ||
                     uiState.categoryFilter != null,
                 onClearFilters = onClearFilters,
+                onSyncSmsClick = onSyncSmsClick,
                 modifier = Modifier.weight(1f)
             )
         } else {
@@ -371,8 +373,10 @@ private fun MonthlySummaryBanner(
 
 @Composable
 private fun EmptyTransactionsState(
+    isSyncing: Boolean,
     hasActiveFilters: Boolean,
     onClearFilters: () -> Unit,
+    onSyncSmsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -382,32 +386,55 @@ private fun EmptyTransactionsState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = Icons.Rounded.ReceiptLong,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.size(56.dp)
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = if (hasActiveFilters) "No matching transactions" else "No transactions yet",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = if (hasActiveFilters) {
-                "Try adjusting your search or filter chips."
-            } else {
-                "Sync your SMS inbox or tap + to add a cash expense."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        if (hasActiveFilters) {
+        if (isSyncing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(44.dp),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = "Reading your bank SMS…",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Scanning all messages offline on your device.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.ReceiptLong,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(56.dp)
+            )
             Spacer(modifier = Modifier.height(12.dp))
-            TextButton(onClick = onClearFilters) {
-                Text("Clear filters")
+            Text(
+                text = if (hasActiveFilters) "No matching transactions" else "No transactions yet",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (hasActiveFilters) {
+                    "Try adjusting your search or filter chips."
+                } else {
+                    "Allow SMS permission to automatically load all bank transactions, or tap + to add cash."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            if (hasActiveFilters) {
+                TextButton(onClick = onClearFilters) {
+                    Text("Clear filters")
+                }
+            } else {
+                TextButton(onClick = onSyncSmsClick) {
+                    Text("Allow & Sync SMS")
+                }
             }
         }
     }

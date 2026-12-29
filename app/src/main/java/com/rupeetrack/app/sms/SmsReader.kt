@@ -10,7 +10,7 @@ object SmsReader {
     suspend fun readInboxTransactions(
         context: Context,
         sinceTimestamp: Long = 0L,
-        limit: Int = 500
+        limit: Int = Int.MAX_VALUE
     ): List<TransactionEntity> = withContext(Dispatchers.IO) {
         val results = mutableListOf<TransactionEntity>()
         val projection = arrayOf(

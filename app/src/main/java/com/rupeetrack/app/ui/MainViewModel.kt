@@ -166,7 +166,7 @@ class MainViewModel(
 
     init {
         viewModelScope.launch {
-            repository.seedSampleDataIfEmpty()
+            repository.removeLegacySampleData()
         }
     }
 
@@ -244,15 +244,16 @@ class MainViewModel(
         }
     }
 
-    fun syncSmsInbox(context: Context) {
+    fun syncSmsInbox(context: Context, silentIfNoNew: Boolean = false) {
         if (syncState.value.first) return
+        val appContext = context.applicationContext
         viewModelScope.launch {
             syncState.update { true to null }
-            val imported = repository.syncFromSmsInbox(context)
-            val msg = if (imported > 0) {
-                "Imported $imported new transaction${if (imported == 1) "" else "s"} from SMS"
-            } else {
-                "No new bank transactions found in SMS"
+            val imported = repository.syncFromSmsInbox(appContext)
+            val msg = when {
+                imported > 0 -> "Imported $imported new transaction${if (imported == 1) "" else "s"} from SMS"
+                !silentIfNoNew -> "No new bank transactions found in SMS"
+                else -> null
             }
             syncState.update { false to msg }
         }
