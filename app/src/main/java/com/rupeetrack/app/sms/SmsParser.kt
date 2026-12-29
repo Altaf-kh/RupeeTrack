@@ -396,13 +396,22 @@ object SmsParser {
             Regex("""\b(blinkit|zepto|instamart|bigbasket|dmart|d-mart|jiomart|reliance\s*smart|more\s*retail|supermarket|grocery|groceries|licious|nature's\s*basket|milk|country\s*delight)\b""").containsMatchIn(hay) ->
                 TransactionCategory.GROCERIES
 
-            Regex("""\b(uber|ola|rapido|metro|irctc|indigo|air\s*india|vistara|akasa|spicejet|makemytrip|goibibo|redbus|petrol|diesel|fuel|hpcl|bpcl|iocl|indian\s*oil|shell|fastag|toll|parking|cab|auto)\b""").containsMatchIn(hay) ->
+            Regex("""\b(petrol|diesel|fuel|hpcl|bpcl|iocl|indian\s*oil|shell|bharat\s*petroleum|hindustan\s*petroleum)\b""").containsMatchIn(hay) ->
+                TransactionCategory.FUEL
+
+            Regex("""\b(emi|loan\s+emi|bajaj\s*finserv|home\s+loan|car\s+loan|personal\s+loan)\b""").containsMatchIn(hay) ->
+                TransactionCategory.EMI
+
+            Regex("""\b(sip|mutual\s*fund|zerodha|groww|upstox|kuvera|angel\s*one|nse|bse|ppf|nps|investment)\b""").containsMatchIn(hay) ->
+                TransactionCategory.INVESTMENT
+
+            Regex("""\b(uber|ola|rapido|metro|irctc|indigo|air\s*india|vistara|akasa|spicejet|makemytrip|goibibo|redbus|fastag|toll|parking|cab|auto|hotel|flight)\b""").containsMatchIn(hay) ->
                 TransactionCategory.TRANSPORT
 
             Regex("""\b(amazon|flipkart|myntra|ajio|nykaa|meesho|tatacliq|croma|reliance\s*digital|apple|ikea|zara|h&m|uniqlo|westside|decathlon|pantaloons|lifestyle|shoppers\s*stop|lenskart)\b""").containsMatchIn(hay) ->
                 TransactionCategory.SHOPPING
 
-            Regex("""\b(jio|airtel|vodafone|vi\s*recharge|bsnl|electricity|bescom|tata\s*power|adani\s*power|broadband|act\s*fibernet|indane|bharat\s*gas|hp\s*gas|water\s*bill|rent|maintenance|insurance|lic|policybazaar|emi|billpay|postpaid|prepaid|recharge|dth|tatasky|tata\s*play)\b""").containsMatchIn(hay) ->
+            Regex("""\b(jio|airtel|vodafone|vi\s*recharge|bsnl|electricity|bescom|tata\s*power|adani\s*power|broadband|act\s*fibernet|indane|bharat\s*gas|hp\s*gas|water\s*bill|rent|maintenance|insurance|lic|policybazaar|billpay|postpaid|prepaid|recharge|dth|tatasky|tata\s*play)\b""").containsMatchIn(hay) ->
                 TransactionCategory.BILLS
 
             Regex("""\b(apollo|1mg|pharmeasy|netmeds|medplus|hospital|clinic|doctor|diagnostic|pathology|pharmacy|medicine|medical|dental|gym|cult\.?fit|healthify)\b""").containsMatchIn(hay) ->

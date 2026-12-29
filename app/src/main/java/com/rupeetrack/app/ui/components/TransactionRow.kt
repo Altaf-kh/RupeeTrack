@@ -27,23 +27,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.rupeetrack.app.data.local.CustomCategoryEntity
 import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.local.TransactionType
+import com.rupeetrack.app.ui.theme.CategoryCircleIcon
 import com.rupeetrack.app.ui.theme.CreditGreen
 import com.rupeetrack.app.ui.theme.DebitRed
 import com.rupeetrack.app.ui.theme.bankAccentColor
-import com.rupeetrack.app.ui.theme.color
-import com.rupeetrack.app.ui.theme.icon
+import com.rupeetrack.app.ui.theme.resolveCategoryColor
 import com.rupeetrack.app.util.FormatUtils
 
 @Composable
 fun TransactionRow(
     transaction: TransactionEntity,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    customCategories: List<CustomCategoryEntity> = emptyList()
 ) {
     val isCredit = transaction.type == TransactionType.CREDIT
-    val catColor = transaction.category.color()
+    val catColor = resolveCategoryColor(transaction.category, transaction.customCategoryName, customCategories)
     val bankColor = bankAccentColor(transaction.bankName)
 
     val amountColor = when {
@@ -71,25 +73,14 @@ fun TransactionRow(
                 .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Ink-stamped category box
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(catColor.copy(alpha = 0.11f))
-                    .border(
-                        BorderStroke(1.dp, catColor.copy(alpha = 0.35f)),
-                        RoundedCornerShape(10.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = transaction.category.icon(),
-                    contentDescription = transaction.category.displayName,
-                    tint = catColor,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
+            // Circular white category badge matching screenshot
+            CategoryCircleIcon(
+                category = transaction.category,
+                customCategoryName = transaction.customCategoryName,
+                customColor = catColor,
+                size = 44.dp,
+                iconSize = 22.dp
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -210,7 +201,7 @@ fun TransactionRow(
                 }
 
                 Text(
-                    text = transaction.category.displayName,
+                    text = transaction.displayCategoryName,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1

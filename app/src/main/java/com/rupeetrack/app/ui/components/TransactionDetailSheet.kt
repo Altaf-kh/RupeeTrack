@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,14 +18,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -48,33 +45,39 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.rupeetrack.app.data.local.TransactionCategory
+import com.rupeetrack.app.data.local.CustomCategoryEntity
 import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.local.TransactionType
+import com.rupeetrack.app.ui.theme.CategoryCircleIcon
 import com.rupeetrack.app.ui.theme.CreditGreen
 import com.rupeetrack.app.ui.theme.DebitRed
 import com.rupeetrack.app.ui.theme.bankAccentColor
-import com.rupeetrack.app.ui.theme.color
-import com.rupeetrack.app.ui.theme.icon
+import com.rupeetrack.app.ui.theme.resolveCategoryColor
 import com.rupeetrack.app.util.FormatUtils
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionDetailSheet(
     transaction: TransactionEntity,
+    customCategories: List<CustomCategoryEntity>,
+    onAddCustomCategory: (name: String, colorHex: Long) -> Unit,
+    onDeleteCustomCategory: (CustomCategoryEntity) -> Unit,
     onDismiss: () -> Unit,
     onSave: (TransactionEntity) -> Unit,
     onDelete: (TransactionEntity) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedCategory by remember(transaction.id) { mutableStateOf(transaction.category) }
+    var selectedCustomName by remember(transaction.id) { mutableStateOf(transaction.customCategoryName) }
     var note by remember(transaction.id) { mutableStateOf(transaction.note) }
     var isExcluded by remember(transaction.id) { mutableStateOf(transaction.isExcludedFromSpend) }
+    var showCategoryPicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val isCredit = transaction.type == TransactionType.CREDIT
     val amountColor = if (isCredit) CreditGreen else DebitRed
-    val catColor = selectedCategory.color()
+    val catColor = resolveCategoryColor(selectedCategory, selectedCustomName, customCategories)
+    val catDisplayName = selectedCustomName?.takeIf { it.isNotBlank() } ?: selectedCategory.displayName
     val bankColor = bankAccentColor(transaction.bankName)
     val dateLabel = FormatUtils.formatDateHeader(FormatUtils.toLocalDate(transaction.timestamp))
     val timeLabel = FormatUtils.formatTime(transaction.timestamp)
@@ -108,24 +111,13 @@ fun TransactionDetailSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(catColor.copy(alpha = 0.12f))
-                                .border(
-                                    BorderStroke(1.dp, catColor.copy(alpha = 0.4f)),
-                                    RoundedCornerShape(10.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = selectedCategory.icon(),
-                                contentDescription = null,
-                                tint = catColor,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                        CategoryCircleIcon(
+                            category = selectedCategory,
+                            customCategoryName = selectedCustomName,
+                            customColor = catColor,
+                            size = 46.dp,
+                            iconSize = 23.dp
+                        )
 
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
@@ -209,44 +201,50 @@ fun TransactionDetailSheet(
                 }
             }
 
-            // Category picker
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "CATEGORY",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+            // Category picker trigger row (opens 3-column Categories sheet matching screenshot)
+            PaperCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 10.dp,
+                shadowOffset = 1.5.dp,
+                onClick = { showCategoryPicker = true }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TransactionCategory.entries.forEach { cat ->
-                        val selected = selectedCategory == cat
-                        val cColor = cat.color()
-                        FilterChip(
-                            selected = selected,
-                            onClick = { selectedCategory = cat },
-                            label = {
-                                Text(
-                                    text = cat.displayName,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = cat.icon(),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (selected) cColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = cColor.copy(alpha = 0.16f),
-                                selectedLabelColor = MaterialTheme.colorScheme.onSurface
-                            )
+                    CategoryCircleIcon(
+                        category = selectedCategory,
+                        customCategoryName = selectedCustomName,
+                        customColor = catColor,
+                        size = 40.dp,
+                        iconSize = 20.dp
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "CATEGORY",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = catDisplayName,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                    Text(
+                        text = "Change",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
 
@@ -323,6 +321,7 @@ fun TransactionDetailSheet(
                         onSave(
                             transaction.copy(
                                 category = selectedCategory,
+                                customCategoryName = selectedCustomName,
                                 note = note.trim(),
                                 isExcludedFromSpend = isExcluded
                             )
@@ -337,6 +336,34 @@ fun TransactionDetailSheet(
                 }
             }
         }
+    }
+
+    if (showCategoryPicker) {
+        CategoryPickerSheet(
+            selectedCategory = selectedCategory,
+            selectedCustomCategoryName = selectedCustomName,
+            customCategories = customCategories,
+            onSelectBuiltIn = {
+                selectedCategory = it
+                selectedCustomName = null
+                showCategoryPicker = false
+            },
+            onSelectCustom = {
+                selectedCustomName = it.name
+                showCategoryPicker = false
+            },
+            onAddCustomCategory = { name, colorHex ->
+                onAddCustomCategory(name, colorHex)
+                selectedCustomName = name
+            },
+            onDeleteCustomCategory = { deleted ->
+                if (selectedCustomName.equals(deleted.name, ignoreCase = true)) {
+                    selectedCustomName = null
+                }
+                onDeleteCustomCategory(deleted)
+            },
+            onDismiss = { showCategoryPicker = false }
+        )
     }
 
     if (showDeleteConfirm) {

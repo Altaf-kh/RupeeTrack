@@ -233,6 +233,9 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
     activeTransaction?.let { tx ->
         TransactionDetailSheet(
             transaction = tx,
+            customCategories = uiState.customCategories,
+            onAddCustomCategory = viewModel::addCustomCategory,
+            onDeleteCustomCategory = viewModel::deleteCustomCategory,
             onDismiss = { activeTransaction = null },
             onSave = { updated ->
                 viewModel.updateTransaction(updated)
@@ -247,9 +250,12 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
 
     if (showAddCashSheet) {
         AddCashSheet(
+            customCategories = uiState.customCategories,
+            onAddCustomCategory = viewModel::addCustomCategory,
+            onDeleteCustomCategory = viewModel::deleteCustomCategory,
             onDismiss = { showAddCashSheet = false },
-            onAdd = { amount, type, merchant, category, note ->
-                viewModel.addCashTransaction(amount, type, merchant, category, note)
+            onAdd = { amount, type, merchant, category, customName, note ->
+                viewModel.addCashTransaction(amount, type, merchant, category, customName, note)
                 showAddCashSheet = false
             }
         )

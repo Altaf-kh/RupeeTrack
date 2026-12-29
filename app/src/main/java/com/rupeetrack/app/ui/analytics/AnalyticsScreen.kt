@@ -68,6 +68,7 @@ import com.rupeetrack.app.ui.theme.DebitRed
 import com.rupeetrack.app.ui.theme.HeroGlow
 import com.rupeetrack.app.ui.theme.WarningAmber
 import com.rupeetrack.app.ui.theme.WarningAmberSoft
+import com.rupeetrack.app.ui.theme.CategoryCircleIcon
 import com.rupeetrack.app.ui.theme.color
 import com.rupeetrack.app.ui.theme.icon
 import com.rupeetrack.app.util.FormatUtils
@@ -537,21 +538,11 @@ private fun CategoryLegendRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(catColor.copy(alpha = 0.12f))
-                        .border(BorderStroke(1.dp, catColor.copy(alpha = 0.35f)), RoundedCornerShape(9.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = item.category.icon(),
-                        contentDescription = null,
-                        tint = catColor,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
+                CategoryCircleIcon(
+                    category = item.category,
+                    size = 40.dp,
+                    iconSize = 20.dp
+                )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

@@ -43,4 +43,17 @@ interface TransactionDao {
 
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun countAll(): Int
+
+    // Custom categories
+    @Query("SELECT * FROM custom_categories ORDER BY name COLLATE NOCASE ASC")
+    fun observeCustomCategories(): Flow<List<CustomCategoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCustomCategory(category: CustomCategoryEntity): Long
+
+    @Delete
+    suspend fun deleteCustomCategory(category: CustomCategoryEntity)
+
+    @Query("UPDATE transactions SET customCategoryName = NULL WHERE customCategoryName = :name")
+    suspend fun clearCustomCategoryFromTransactions(name: String)
 }

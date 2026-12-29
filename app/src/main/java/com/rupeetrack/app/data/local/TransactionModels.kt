@@ -6,14 +6,17 @@ enum class TransactionType {
 }
 
 enum class TransactionCategory(val displayName: String) {
-    FOOD("Food & Dining"),
-    GROCERIES("Groceries"),
-    TRANSPORT("Transport"),
-    SHOPPING("Shopping"),
-    BILLS("Bills & Utilities"),
-    HEALTH("Health"),
+    BILLS("Bills"),
+    EMI("EMI"),
     ENTERTAINMENT("Entertainment"),
-    TRANSFERS("Transfers"),
-    SALARY("Salary & Income"),
-    OTHER("Other")
+    FOOD("Food & Drinks"),
+    FUEL("Fuel"),
+    GROCERIES("Groceries"),
+    HEALTH("Health"),
+    INVESTMENT("Investment"),
+    OTHER("Other"),
+    SHOPPING("Shopping"),
+    TRANSFERS("Transfer"),
+    TRANSPORT("Travel"),
+    SALARY("Salary")
 }

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rupeetrack.app.data.local.CustomCategoryEntity
 import com.rupeetrack.app.data.local.TransactionCategory
 import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.local.TransactionType
@@ -63,6 +64,7 @@ import com.rupeetrack.app.ui.TypeFilter
 import com.rupeetrack.app.ui.components.PaperCard
 import com.rupeetrack.app.ui.components.PaperDashedDivider
 import com.rupeetrack.app.ui.components.TransactionRow
+import com.rupeetrack.app.ui.theme.CategoryCircleIcon
 import com.rupeetrack.app.ui.theme.CreditGreen
 import com.rupeetrack.app.ui.theme.CreditGreenGlow
 import com.rupeetrack.app.ui.theme.DebitRed
@@ -73,7 +75,7 @@ import com.rupeetrack.app.ui.theme.HeroMid
 import com.rupeetrack.app.ui.theme.WarningAmberGlow
 import com.rupeetrack.app.ui.theme.bankAccentColor
 import com.rupeetrack.app.ui.theme.color
-import com.rupeetrack.app.ui.theme.icon
+import com.rupeetrack.app.ui.theme.resolveCategoryColor
 import com.rupeetrack.app.util.FormatUtils
 import java.time.LocalDate
 
@@ -262,6 +264,7 @@ fun HomeScreen(
                         items(uiState.recentTransactions, key = { "quick_${it.id}" }) { tx ->
                             QuickRecentPaperSlip(
                                 transaction = tx,
+                                customCategories = uiState.customCategories,
                                 onClick = { onTransactionClick(tx) }
                             )
                         }
@@ -467,6 +470,7 @@ fun HomeScreen(
                     TransactionRow(
                         transaction = tx,
                         onClick = { onTransactionClick(tx) },
+                        customCategories = uiState.customCategories,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
@@ -732,10 +736,11 @@ private fun PulseIndexCard(
 @Composable
 private fun QuickRecentPaperSlip(
     transaction: TransactionEntity,
+    customCategories: List<CustomCategoryEntity>,
     onClick: () -> Unit
 ) {
     val isCredit = transaction.type == TransactionType.CREDIT
-    val catColor = transaction.category.color()
+    val catColor = resolveCategoryColor(transaction.category, transaction.customCategoryName, customCategories)
     val bankColor = bankAccentColor(transaction.bankName)
     val amountColor = if (isCredit) CreditGreen else DebitRed
 
@@ -775,11 +780,12 @@ private fun QuickRecentPaperSlip(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Icon(
-                    imageVector = transaction.category.icon(),
-                    contentDescription = null,
-                    tint = catColor,
-                    modifier = Modifier.size(16.dp)
+                CategoryCircleIcon(
+                    category = transaction.category,
+                    customCategoryName = transaction.customCategoryName,
+                    customColor = catColor,
+                    size = 28.dp,
+                    iconSize = 15.dp
                 )
             }
 

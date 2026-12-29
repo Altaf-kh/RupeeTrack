@@ -1,6 +1,7 @@
 package com.rupeetrack.app.data.repository
 
 import android.content.Context
+import com.rupeetrack.app.data.local.CustomCategoryEntity
 import com.rupeetrack.app.data.local.TransactionDao
 import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.preferences.BudgetPreferences
@@ -12,6 +13,7 @@ class TransactionRepository(
     private val budgetPreferences: BudgetPreferences
 ) {
     val transactions: Flow<List<TransactionEntity>> = dao.observeAll()
+    val customCategories: Flow<List<CustomCategoryEntity>> = dao.observeCustomCategories()
     val monthlyBudgetLimit: Flow<Double> = budgetPreferences.monthlyBudgetLimit
 
     suspend fun insert(transaction: TransactionEntity): Long = dao.insert(transaction)
@@ -25,6 +27,17 @@ class TransactionRepository(
     }
 
     suspend fun removeLegacySampleData(): Int = dao.deleteSampleTransactions()
+
+    suspend fun addCustomCategory(name: String, colorHex: Long): Long {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return -1L
+        return dao.insertCustomCategory(CustomCategoryEntity(name = trimmed, colorHex = colorHex))
+    }
+
+    suspend fun deleteCustomCategory(category: CustomCategoryEntity) {
+        dao.clearCustomCategoryFromTransactions(category.name)
+        dao.deleteCustomCategory(category)
+    }
 
     suspend fun syncFromSmsInbox(context: Context): Int {
         val parsed = SmsReader.readInboxTransactions(context.applicationContext)

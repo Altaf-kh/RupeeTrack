@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.rupeetrack.app.data.local.CustomCategoryEntity
 import com.rupeetrack.app.data.local.TransactionCategory
 import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.local.TransactionType
@@ -65,6 +66,7 @@ data class FilterState(
 
 data class MainUiState(
     val allTransactions: List<TransactionEntity> = emptyList(),
+    val customCategories: List<CustomCategoryEntity> = emptyList(),
     val recentTransactions: List<TransactionEntity> = emptyList(),
     val filteredTransactions: List<TransactionEntity> = emptyList(),
     val groupedDayTransactions: List<DayTransactionGroup> = emptyList(),
@@ -110,15 +112,15 @@ class MainViewModel(
 
     val uiState: StateFlow<MainUiState> = combine(
         repository.transactions,
+        repository.customCategories,
         repository.monthlyBudgetLimit,
         filterState,
         syncState
-    ) { transactions, budgetLimit, filter, (isSyncing, statusMsg) ->
+    ) { transactions, customCategories, budgetLimit, filter, (isSyncing, statusMsg) ->
         val today = LocalDate.now()
         val yesterday = today.minusDays(1)
         val weekStart = today.minusDays(6)
 
-        // Strictly newest-first sorting for Recent Transactions
         val sortedAll = transactions.sortedWith(
             compareByDescending<TransactionEntity> { it.timestamp }.thenByDescending { it.id }
         )
@@ -146,7 +148,7 @@ class MainViewModel(
                     tx.bankName.lowercase().contains(query) ||
                     tx.accountBadge.lowercase().contains(query) ||
                     tx.note.lowercase().contains(query) ||
-                    tx.category.displayName.lowercase().contains(query) ||
+                    tx.displayCategoryName.lowercase().contains(query) ||
                     (cleanNumericQuery.isNotEmpty() && tx.amount.toString().contains(cleanNumericQuery)) ||
                     (cleanNumericQuery.isNotEmpty() && tx.amount.toInt().toString().contains(cleanNumericQuery))
             }
@@ -169,7 +171,6 @@ class MainViewModel(
                 )
             }
 
-        // Daily pulse (Today / Yesterday)
         val todayTxs = sortedAll.filter { FormatUtils.toLocalDate(it.timestamp) == today }
         val activeToday = todayTxs.filterNot { it.isExcludedFromSpend }
         val todaySpent = activeToday.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
@@ -178,7 +179,6 @@ class MainViewModel(
             .filter { FormatUtils.toLocalDate(it.timestamp) == yesterday && !it.isExcludedFromSpend && it.type == TransactionType.DEBIT }
             .sumOf { it.amount }
 
-        // Last 7 days daily spend series
         val debitByDate = sortedAll
             .filter { !it.isExcludedFromSpend && it.type == TransactionType.DEBIT }
             .groupBy { FormatUtils.toLocalDate(it.timestamp) }
@@ -199,7 +199,6 @@ class MainViewModel(
             )
         }
 
-        // Monthly analytics for selectedMonth
         val (monthStart, monthEnd) = FormatUtils.monthRangeMillis(filter.selectedMonth)
         val monthTxs = sortedAll.filter { it.timestamp in monthStart until monthEnd }
         val activeMonthTxs = monthTxs.filterNot { it.isExcludedFromSpend }
@@ -240,6 +239,7 @@ class MainViewModel(
 
         MainUiState(
             allTransactions = sortedAll,
+            customCategories = customCategories,
             recentTransactions = sortedAll.take(6),
             filteredTransactions = filtered,
             groupedDayTransactions = groupedDays,
@@ -315,11 +315,28 @@ class MainViewModel(
         }
     }
 
+    fun addCustomCategory(name: String, colorHex: Long) {
+        viewModelScope.launch {
+            val id = repository.addCustomCategory(name, colorHex)
+            if (id > 0L) {
+                syncState.update { it.first to "Added category \"$name\"" }
+            }
+        }
+    }
+
+    fun deleteCustomCategory(category: CustomCategoryEntity) {
+        viewModelScope.launch {
+            repository.deleteCustomCategory(category)
+            syncState.update { it.first to "Removed category \"${category.name}\"" }
+        }
+    }
+
     fun addCashTransaction(
         amount: Double,
         type: TransactionType,
         merchant: String,
         category: TransactionCategory,
+        customCategoryName: String?,
         note: String
     ) {
         viewModelScope.launch {
@@ -331,6 +348,7 @@ class MainViewModel(
                     bankName = "Cash",
                     accountLast4 = null,
                     category = category,
+                    customCategoryName = customCategoryName,
                     timestamp = System.currentTimeMillis(),
                     rawSms = null,
                     sender = null,
