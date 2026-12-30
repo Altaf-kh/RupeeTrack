@@ -81,6 +81,7 @@ fun AllAccountsScreen(
     onBack: () -> Unit,
     onAccountClick: (AccountSummary) -> Unit,
     onRefreshClick: () -> Unit,
+    onAccountRefreshClick: (AccountSummary) -> Unit,
     onAddAccount: (bankName: String, accountLast4: String?, initialBalance: Double?) -> Unit,
     onDeleteAccount: (account: AccountSummary, deleteTransactions: Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -247,7 +248,7 @@ fun AllAccountsScreen(
                     account = acc,
                     cardWidth = null,
                     onClick = { onAccountClick(acc) },
-                    onRefreshClick = onRefreshClick,
+                    onRefreshClick = { onAccountRefreshClick(acc) },
                     onDeleteClick = { accountToDelete = acc },
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
@@ -822,7 +823,7 @@ private fun DeleteAccountDialog(
 }
 
 @Composable
-private fun EditAccountBalanceDialog(
+fun EditAccountBalanceDialog(
     accountTitle: String,
     currentBalance: Double?,
     onDismiss: () -> Unit,

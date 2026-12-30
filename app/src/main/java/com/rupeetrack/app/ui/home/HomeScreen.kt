@@ -93,6 +93,7 @@ fun HomeScreen(
     onClearFilters: () -> Unit,
     onTransactionClick: (TransactionEntity) -> Unit,
     onAccountClick: (AccountSummary) -> Unit,
+    onAccountRefreshClick: (AccountSummary) -> Unit,
     onViewAllAccountsClick: () -> Unit,
     onSyncSmsClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -282,7 +283,7 @@ fun HomeScreen(
                                 AccountSplitCard(
                                     account = acc,
                                     onClick = { onAccountClick(acc) },
-                                    onRefreshClick = onSyncSmsClick,
+                                    onRefreshClick = { onAccountRefreshClick(acc) },
                                     cardWidth = 276.dp
                                 )
                             }

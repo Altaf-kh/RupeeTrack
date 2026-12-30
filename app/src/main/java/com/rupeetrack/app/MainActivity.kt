@@ -48,11 +48,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rupeetrack.app.data.local.TransactionEntity
+import com.rupeetrack.app.ui.AccountSummary
 import com.rupeetrack.app.ui.MainViewModel
 import com.rupeetrack.app.ui.accounts.AccountDetailScreen
 import com.rupeetrack.app.ui.accounts.AllAccountsScreen
+import com.rupeetrack.app.ui.accounts.EditAccountBalanceDialog
 import com.rupeetrack.app.ui.analytics.AnalyticsScreen
 import com.rupeetrack.app.ui.components.AddCashSheet
+import com.rupeetrack.app.ui.components.RefreshBalanceSheet
 import com.rupeetrack.app.ui.components.TransactionDetailSheet
 import com.rupeetrack.app.ui.home.HomeScreen
 import com.rupeetrack.app.ui.theme.RupeeTrackTheme
@@ -122,6 +125,9 @@ private fun RupeeTrackRoot(
     var selectedAccountKey by remember { mutableStateOf<String?>(null) }
     var showAllAccounts by remember { mutableStateOf(false) }
     var showAddCashSheet by remember { mutableStateOf(false) }
+    var refreshBalanceAccount by remember { mutableStateOf<AccountSummary?>(null) }
+    var manualBalanceAccount by remember { mutableStateOf<AccountSummary?>(null) }
+    var expectingBalanceSms by remember { mutableStateOf(false) }
     var wasReadSmsGranted by remember { mutableStateOf(hasReadSmsPermission(context)) }
     var hasRequestedOnLaunch by remember { mutableStateOf(false) }
 
@@ -175,7 +181,8 @@ private fun RupeeTrackRoot(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val grantedNow = hasReadSmsPermission(context)
-                if (grantedNow && !wasReadSmsGranted) {
+                if (grantedNow && (!wasReadSmsGranted || expectingBalanceSms)) {
+                    expectingBalanceSms = false
                     viewModel.syncSmsInbox(context, silentIfNoNew = false)
                 }
                 wasReadSmsGranted = grantedNow
@@ -273,7 +280,7 @@ private fun RupeeTrackRoot(
                 allTransactions = uiState.allTransactions,
                 customCategories = uiState.customCategories,
                 onBack = { selectedAccountKey = null },
-                onRefreshClick = requestSmsSync,
+                onRefreshClick = { refreshBalanceAccount = selectedAccount },
                 onUpdateBalance = { newBal ->
                     viewModel.setManualAccountBalance(
                         bankName = selectedAccount.bankName,
@@ -295,6 +302,7 @@ private fun RupeeTrackRoot(
                 onBack = { showAllAccounts = false },
                 onAccountClick = { selectedAccountKey = it.accountKey },
                 onRefreshClick = requestSmsSync,
+                onAccountRefreshClick = { refreshBalanceAccount = it },
                 onAddAccount = viewModel::addAccount,
                 onDeleteAccount = viewModel::deleteAccount,
                 modifier = Modifier.padding(innerPadding)
@@ -309,6 +317,7 @@ private fun RupeeTrackRoot(
                 onClearFilters = viewModel::clearFilters,
                 onTransactionClick = { activeTransaction = it },
                 onAccountClick = { selectedAccountKey = it.accountKey },
+                onAccountRefreshClick = { refreshBalanceAccount = it },
                 onViewAllAccountsClick = { showAllAccounts = true },
                 onSyncSmsClick = requestSmsSync,
                 modifier = Modifier.padding(innerPadding)
@@ -322,6 +331,32 @@ private fun RupeeTrackRoot(
                 modifier = Modifier.padding(innerPadding)
             )
         }
+    }
+
+    refreshBalanceAccount?.let { acc ->
+        RefreshBalanceSheet(
+            account = acc,
+            onDismiss = { refreshBalanceAccount = null },
+            onSyncSmsInbox = requestSmsSync,
+            onEnquiryLaunched = { expectingBalanceSms = true },
+            onEditBalanceClick = { manualBalanceAccount = acc }
+        )
+    }
+
+    manualBalanceAccount?.let { acc ->
+        EditAccountBalanceDialog(
+            accountTitle = acc.displayTitle,
+            currentBalance = acc.currentBalance,
+            onDismiss = { manualBalanceAccount = null },
+            onSave = { newBal ->
+                viewModel.setManualAccountBalance(
+                    bankName = acc.bankName,
+                    accountLast4 = acc.accountLast4,
+                    newBalance = newBal
+                )
+                manualBalanceAccount = null
+            }
+        )
     }
 
     activeTransaction?.let { tx ->
