@@ -32,6 +32,16 @@ interface TransactionDao {
     @Update
     suspend fun update(transaction: TransactionEntity)
 
+    @Query(
+        "UPDATE transactions SET category = :category, customCategoryName = :customCategoryName " +
+            "WHERE id IN (:ids)"
+    )
+    suspend fun updateCategoryForIds(
+        ids: List<Long>,
+        category: TransactionCategory,
+        customCategoryName: String?
+    ): Int
+
     @Delete
     suspend fun delete(transaction: TransactionEntity)
 

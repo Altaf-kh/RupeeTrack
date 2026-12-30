@@ -47,6 +47,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.rupeetrack.app.data.local.TransactionCategory
 import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.ui.AccountSummary
 import com.rupeetrack.app.ui.MainViewModel
@@ -55,6 +56,8 @@ import com.rupeetrack.app.ui.accounts.AllAccountsScreen
 import com.rupeetrack.app.ui.accounts.EditAccountBalanceDialog
 import com.rupeetrack.app.ui.analytics.AnalyticsScreen
 import com.rupeetrack.app.ui.components.AddCashSheet
+import com.rupeetrack.app.ui.components.BulkCategoryPrompt
+import com.rupeetrack.app.ui.components.BulkCategoryUpdateSheet
 import com.rupeetrack.app.ui.components.RefreshBalanceSheet
 import com.rupeetrack.app.ui.components.TransactionDetailSheet
 import com.rupeetrack.app.ui.home.HomeScreen
@@ -109,6 +112,53 @@ private fun hasPostNotificationsPermission(context: Context): Boolean {
     return NotificationHelper.hasNotificationPermission(context)
 }
 
+private val genericMerchantNames = setOf(
+    "cash expense",
+    "cash received",
+    "unknown",
+    "upi",
+    "transfer",
+    "bank",
+    "payment"
+)
+
+private fun isSameCategory(
+    categoryA: TransactionCategory,
+    customA: String?,
+    categoryB: TransactionCategory,
+    customB: String?
+): Boolean {
+    val cleanA = customA?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanB = customB?.trim()?.takeIf { it.isNotEmpty() }
+    return if (cleanA != null || cleanB != null) {
+        cleanA.equals(cleanB, ignoreCase = true)
+    } else {
+        categoryA == categoryB
+    }
+}
+
+private fun findSameMerchantTransactions(
+    allTransactions: List<TransactionEntity>,
+    edited: TransactionEntity
+): List<TransactionEntity> {
+    val targetMerchant = edited.merchant.trim()
+    if (targetMerchant.length < 2 || targetMerchant.lowercase() in genericMerchantNames) {
+        return emptyList()
+    }
+    return allTransactions
+        .filter { candidate ->
+            candidate.id != edited.id &&
+                candidate.merchant.trim().equals(targetMerchant, ignoreCase = true) &&
+                !isSameCategory(
+                    candidate.category,
+                    candidate.customCategoryName,
+                    edited.category,
+                    edited.customCategoryName
+                )
+        }
+        .sortedWith(compareByDescending<TransactionEntity> { it.timestamp }.thenByDescending { it.id })
+}
+
 @Composable
 private fun RupeeTrackRoot(
     viewModel: MainViewModel,
@@ -122,6 +172,7 @@ private fun RupeeTrackRoot(
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var bulkCategoryPrompt by remember { mutableStateOf<BulkCategoryPrompt?>(null) }
     var selectedAccountKey by remember { mutableStateOf<String?>(null) }
     var showAllAccounts by remember { mutableStateOf(false) }
     var showAddCashSheet by remember { mutableStateOf(false) }
@@ -367,12 +418,48 @@ private fun RupeeTrackRoot(
             onDeleteCustomCategory = viewModel::deleteCustomCategory,
             onDismiss = { activeTransaction = null },
             onSave = { updated ->
+                val categoryChanged = !isSameCategory(
+                    tx.category,
+                    tx.customCategoryName,
+                    updated.category,
+                    updated.customCategoryName
+                )
                 viewModel.updateTransaction(updated)
                 activeTransaction = null
+
+                if (categoryChanged) {
+                    val matches = findSameMerchantTransactions(uiState.allTransactions, updated)
+                    if (matches.isNotEmpty()) {
+                        bulkCategoryPrompt = BulkCategoryPrompt(
+                            merchant = updated.merchant,
+                            targetCategory = updated.category,
+                            targetCustomCategoryName = updated.customCategoryName,
+                            targetDisplayName = updated.displayCategoryName,
+                            matchingTransactions = matches
+                        )
+                    }
+                }
             },
             onDelete = { toDelete ->
                 viewModel.deleteTransaction(toDelete)
                 activeTransaction = null
+            }
+        )
+    }
+
+    bulkCategoryPrompt?.let { prompt ->
+        BulkCategoryUpdateSheet(
+            prompt = prompt,
+            customCategories = uiState.customCategories,
+            onDismiss = { bulkCategoryPrompt = null },
+            onConfirm = { selectedIds ->
+                viewModel.bulkUpdateCategory(
+                    ids = selectedIds,
+                    category = prompt.targetCategory,
+                    customCategoryName = prompt.targetCustomCategoryName,
+                    displayCategoryName = prompt.targetDisplayName
+                )
+                bulkCategoryPrompt = null
             }
         )
     }

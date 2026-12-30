@@ -3,6 +3,7 @@ package com.rupeetrack.app.data.repository
 import android.content.Context
 import com.rupeetrack.app.data.local.AccountEntity
 import com.rupeetrack.app.data.local.CustomCategoryEntity
+import com.rupeetrack.app.data.local.TransactionCategory
 import com.rupeetrack.app.data.local.TransactionDao
 import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.local.buildAccountKey
@@ -24,6 +25,15 @@ class TransactionRepository(
     suspend fun insert(transaction: TransactionEntity): Long = dao.insert(transaction)
 
     suspend fun update(transaction: TransactionEntity) = dao.update(transaction)
+
+    suspend fun bulkUpdateCategory(
+        ids: List<Long>,
+        category: TransactionCategory,
+        customCategoryName: String?
+    ): Int {
+        if (ids.isEmpty()) return 0
+        return dao.updateCategoryForIds(ids, category, customCategoryName)
+    }
 
     suspend fun delete(transaction: TransactionEntity) = dao.delete(transaction)
 

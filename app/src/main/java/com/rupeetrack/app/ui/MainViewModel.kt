@@ -609,6 +609,26 @@ class MainViewModel(
         }
     }
 
+    fun bulkUpdateCategory(
+        ids: List<Long>,
+        category: TransactionCategory,
+        customCategoryName: String?,
+        displayCategoryName: String
+    ) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val updatedCount = repository.bulkUpdateCategory(
+                ids = ids,
+                category = category,
+                customCategoryName = customCategoryName
+            )
+            if (updatedCount > 0) {
+                val noun = if (updatedCount == 1) "transaction" else "transactions"
+                syncState.update { it.first to "Updated $updatedCount $noun to $displayCategoryName" }
+            }
+        }
+    }
+
     fun deleteTransaction(transaction: TransactionEntity) {
         viewModelScope.launch {
             repository.delete(transaction)
