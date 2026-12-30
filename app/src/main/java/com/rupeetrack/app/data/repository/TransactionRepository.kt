@@ -9,6 +9,7 @@ import com.rupeetrack.app.data.local.buildAccountKey
 import com.rupeetrack.app.data.preferences.BudgetPreferences
 import com.rupeetrack.app.sms.SmsReader
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 class TransactionRepository(
     private val dao: TransactionDao,
@@ -18,6 +19,7 @@ class TransactionRepository(
     val customCategories: Flow<List<CustomCategoryEntity>> = dao.observeCustomCategories()
     val accounts: Flow<List<AccountEntity>> = dao.observeAccounts()
     val monthlyBudgetLimit: Flow<Double> = budgetPreferences.monthlyBudgetLimit
+    val hiddenAccountKeys: Flow<Set<String>> = budgetPreferences.hiddenAccountKeys
 
     suspend fun insert(transaction: TransactionEntity): Long = dao.insert(transaction)
 
@@ -49,11 +51,12 @@ class TransactionRepository(
         timestamp: Long = System.currentTimeMillis()
     ) {
         val key = buildAccountKey(bankName, accountLast4)
+        budgetPreferences.unhideAccount(key)
         dao.upsertAccount(
             AccountEntity(
                 accountKey = key,
-                bankName = bankName,
-                accountLast4 = accountLast4,
+                bankName = bankName.trim().ifBlank { "Bank" },
+                accountLast4 = accountLast4?.trim()?.takeIf { it.isNotEmpty() },
                 lastKnownBalance = newBalance,
                 balanceTimestamp = timestamp,
                 isManualBalance = true
@@ -61,8 +64,48 @@ class TransactionRepository(
         )
     }
 
+    suspend fun addOrUpdateAccount(
+        bankName: String,
+        accountLast4: String?,
+        initialBalance: Double?,
+        timestamp: Long = System.currentTimeMillis()
+    ): String {
+        val cleanBank = bankName.trim().ifBlank { "Bank" }
+        val cleanLast4 = accountLast4?.trim()?.takeIf { it.isNotEmpty() }
+        val key = buildAccountKey(cleanBank, cleanLast4)
+        budgetPreferences.unhideAccount(key)
+        dao.upsertAccount(
+            AccountEntity(
+                accountKey = key,
+                bankName = cleanBank,
+                accountLast4 = cleanLast4,
+                lastKnownBalance = initialBalance,
+                balanceTimestamp = if (initialBalance != null) timestamp else 0L,
+                isManualBalance = initialBalance != null
+            )
+        )
+        return key
+    }
+
+    suspend fun deleteAccount(
+        accountKey: String,
+        bankName: String,
+        accountLast4: String?,
+        deleteTransactions: Boolean
+    ) {
+        budgetPreferences.hideAccount(accountKey)
+        dao.deleteAccountByKey(accountKey)
+        if (deleteTransactions) {
+            dao.deleteTransactionsByAccount(
+                bankName = bankName.trim().ifBlank { "Bank" },
+                last4 = accountLast4?.trim().orEmpty()
+            )
+        }
+    }
+
     suspend fun syncFromSmsInbox(context: Context): Int {
         val scan = SmsReader.readInboxAll(context.applicationContext)
+        val hiddenKeys = budgetPreferences.hiddenAccountKeys.first()
         val insertedCount = if (scan.transactions.isNotEmpty()) {
             val insertedIds = dao.insertAll(scan.transactions)
             // Backfill availableBalance on already-stored transactions from v1.0.5
@@ -81,6 +124,7 @@ class TransactionRepository(
         // Keep each account's latest SMS balance snapshot up to date (without overwriting a newer manual calibration)
         val latestByAccount = scan.balanceAlerts
             .groupBy { buildAccountKey(it.bankName, it.accountLast4) }
+            .filterKeys { it !in hiddenKeys }
             .mapValues { (_, list) -> list.maxByOrNull { it.timestamp }!! }
 
         latestByAccount.forEach { (key, alert) ->

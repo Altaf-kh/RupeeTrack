@@ -60,7 +60,8 @@ data class AccountSummary(
     val lastUpdatedTimestamp: Long,
     val lastBalanceTimestamp: Long,
     val isManualBalance: Boolean,
-    val deltaTxCount: Int
+    val deltaTxCount: Int,
+    val transactionCount: Int = 0
 ) {
     val displayTitle: String
         get() = if (!accountLast4.isNullOrBlank()) "$bankName ••$accountLast4" else bankName
@@ -161,7 +162,8 @@ data class MainUiState(
 private data class DataBundle(
     val transactions: List<TransactionEntity>,
     val customCategories: List<CustomCategoryEntity>,
-    val accounts: List<AccountEntity>
+    val accounts: List<AccountEntity>,
+    val hiddenAccountKeys: Set<String>
 )
 
 private data class ControlsBundle(
@@ -180,9 +182,10 @@ class MainViewModel(
     private val dataFlow = combine(
         repository.transactions,
         repository.customCategories,
-        repository.accounts
-    ) { transactions, customCategories, accounts ->
-        DataBundle(transactions, customCategories, accounts)
+        repository.accounts,
+        repository.hiddenAccountKeys
+    ) { transactions, customCategories, accounts, hiddenKeys ->
+        DataBundle(transactions, customCategories, accounts, hiddenKeys)
     }
 
     private val controlsFlow = combine(
@@ -200,6 +203,7 @@ class MainViewModel(
         val transactions = data.transactions
         val customCategories = data.customCategories
         val storedAccounts = data.accounts
+        val hiddenAccountKeys = data.hiddenAccountKeys
         val budgetLimit = controls.budgetLimit
         val filter = controls.filter
         val (isSyncing, statusMsg) = controls.syncPair
@@ -309,7 +313,8 @@ class MainViewModel(
         // Build real-time accurate account summaries
         val txByAccount = sortedAll.groupBy { it.accountKey }
         val accountMap = storedAccounts.associateBy { it.accountKey }
-        val allAccountKeys = (txByAccount.keys + accountMap.keys).filter { it.isNotBlank() }
+        val allAccountKeys = (txByAccount.keys + accountMap.keys)
+            .filter { it.isNotBlank() && it !in hiddenAccountKeys }
 
         val accountSummaries = allAccountKeys.map { key ->
             val accTxs = txByAccount[key].orEmpty()
@@ -386,7 +391,8 @@ class MainViewModel(
                 lastUpdatedTimestamp = lastUpdated,
                 lastBalanceTimestamp = baseTimestamp,
                 isManualBalance = isManualBase,
-                deltaTxCount = newerTxs.size
+                deltaTxCount = newerTxs.size,
+                transactionCount = accTxs.size
             )
         }.sortedWith(
             compareByDescending<AccountSummary> { it.monthlySpent }
@@ -506,6 +512,38 @@ class MainViewModel(
             repository.updateAccountBalance(bankName, accountLast4, newBalance)
             val label = if (!accountLast4.isNullOrBlank()) "$bankName ••$accountLast4" else bankName
             syncState.update { it.first to "Updated $label balance to ${FormatUtils.formatCurrency(newBalance, false)}" }
+        }
+    }
+
+    fun addAccount(bankName: String, accountLast4: String?, initialBalance: Double?) {
+        viewModelScope.launch {
+            val cleanBank = bankName.trim()
+            if (cleanBank.isEmpty()) return@launch
+            val cleanLast4 = accountLast4?.trim()?.takeIf { it.isNotEmpty() }
+            repository.addOrUpdateAccount(
+                bankName = cleanBank,
+                accountLast4 = cleanLast4,
+                initialBalance = initialBalance
+            )
+            val label = if (!cleanLast4.isNullOrBlank()) "$cleanBank ••$cleanLast4" else cleanBank
+            syncState.update { it.first to "Added account $label" }
+        }
+    }
+
+    fun deleteAccount(account: AccountSummary, deleteTransactions: Boolean) {
+        viewModelScope.launch {
+            repository.deleteAccount(
+                accountKey = account.accountKey,
+                bankName = account.bankName,
+                accountLast4 = account.accountLast4,
+                deleteTransactions = deleteTransactions
+            )
+            val msg = if (deleteTransactions && account.transactionCount > 0) {
+                "Deleted ${account.displayTitle} & its transactions"
+            } else {
+                "Removed account ${account.displayTitle}"
+            }
+            syncState.update { it.first to msg }
         }
     }
 

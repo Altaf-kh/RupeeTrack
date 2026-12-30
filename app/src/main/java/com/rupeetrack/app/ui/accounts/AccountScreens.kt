@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,14 +20,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,9 +81,14 @@ fun AllAccountsScreen(
     onBack: () -> Unit,
     onAccountClick: (AccountSummary) -> Unit,
     onRefreshClick: () -> Unit,
+    onAddAccount: (bankName: String, accountLast4: String?, initialBalance: Double?) -> Unit,
+    onDeleteAccount: (account: AccountSummary, deleteTransactions: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+
+    var showAddDialog by remember { mutableStateOf(false) }
+    var accountToDelete by remember { mutableStateOf<AccountSummary?>(null) }
 
     LazyColumn(
         modifier = modifier
@@ -108,6 +121,31 @@ fun AllAccountsScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    PaperCard(
+                        cornerRadius = 8.dp,
+                        shadowOffset = 1.5.dp,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                        onClick = { showAddDialog = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Add account",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Add",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
                     IconButton(onClick = onRefreshClick) {
                         Icon(Icons.Rounded.Sync, contentDescription = "Sync SMS", tint = MaterialTheme.colorScheme.primary)
@@ -153,7 +191,7 @@ fun AllAccountsScreen(
                         color = Color(0xFFFFFDF8)
                     )
                     Text(
-                        text = "Auto-updated from bank SMS & live transactions. Tap any account to calibrate.",
+                        text = "Auto-updated from bank SMS & live transactions. Tap any account to calibrate or trash icon to remove.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFFFFDF8).copy(alpha = 0.78f)
                     )
@@ -177,16 +215,29 @@ fun AllAccountsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "No accounts detected yet",
+                            text = "No accounts added yet",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Sync your bank SMS or add a Cash transaction to start tracking real-time balances.",
+                            text = "Tap below to add a bank or wallet account manually, or sync your bank SMS.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Button(
+                            onClick = { showAddDialog = true },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add New Account")
+                        }
                     }
                 }
             }
@@ -197,10 +248,65 @@ fun AllAccountsScreen(
                     cardWidth = null,
                     onClick = { onAccountClick(acc) },
                     onRefreshClick = onRefreshClick,
+                    onDeleteClick = { accountToDelete = acc },
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
+
+            item(key = "add_account_footer") {
+                PaperCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    cornerRadius = 12.dp,
+                    shadowOffset = 2.dp,
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                    onClick = { showAddDialog = true }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Add New Account",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    if (showAddDialog) {
+        AddAccountDialog(
+            onDismiss = { showAddDialog = false },
+            onAdd = { bankName, last4, balance ->
+                showAddDialog = false
+                onAddAccount(bankName, last4, balance)
+            }
+        )
+    }
+
+    accountToDelete?.let { acc ->
+        DeleteAccountDialog(
+            account = acc,
+            onDismiss = { accountToDelete = null },
+            onConfirm = { deleteTransactions ->
+                accountToDelete = null
+                onDeleteAccount(acc, deleteTransactions)
+            }
+        )
     }
 }
 
@@ -212,12 +318,14 @@ fun AccountDetailScreen(
     onBack: () -> Unit,
     onRefreshClick: () -> Unit,
     onUpdateBalance: (Double) -> Unit,
+    onDeleteAccount: (deleteTransactions: Boolean) -> Unit,
     onTransactionClick: (TransactionEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
 
     var showEditBalanceDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
     val accent = bankAccentColor(account.bankName)
 
     val groupedTxs = remember(allTransactions, account.accountKey) {
@@ -297,6 +405,13 @@ fun AccountDetailScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
+                    }
+                    IconButton(onClick = { showDeleteDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete account",
+                            tint = DebitRed
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
@@ -498,6 +613,212 @@ fun AccountDetailScreen(
             }
         )
     }
+
+    if (showDeleteDialog) {
+        DeleteAccountDialog(
+            account = account,
+            onDismiss = { showDeleteDialog = false },
+            onConfirm = { deleteTransactions ->
+                showDeleteDialog = false
+                onDeleteAccount(deleteTransactions)
+            }
+        )
+    }
+}
+
+private val quickBankNames = listOf("HDFC", "SBI", "ICICI", "Kotak", "Axis", "Cash", "Paytm")
+
+@Composable
+private fun AddAccountDialog(
+    onDismiss: () -> Unit,
+    onAdd: (bankName: String, accountLast4: String?, initialBalance: Double?) -> Unit
+) {
+    var bankName by remember { mutableStateOf("") }
+    var last4 by remember { mutableStateOf("") }
+    var balanceText by remember { mutableStateOf("") }
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var balanceError by remember { mutableStateOf<String?>(null) }
+    val isCash = bankName.trim().equals("Cash", ignoreCase = true)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Add New Account") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Add a bank account or cash wallet to track its real-time balance.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickBankNames.forEach { preset ->
+                        FilterChip(
+                            selected = bankName.trim().equals(preset, ignoreCase = true),
+                            onClick = {
+                                bankName = preset
+                                nameError = null
+                                if (preset.equals("Cash", ignoreCase = true)) {
+                                    last4 = ""
+                                }
+                            },
+                            label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = bankName,
+                    onValueChange = {
+                        bankName = it
+                        nameError = null
+                    },
+                    label = { Text("Bank / Account Name") },
+                    placeholder = { Text("e.g. HDFC, SBI, Wallet") },
+                    isError = nameError != null,
+                    supportingText = nameError?.let { msg -> { Text(msg) } },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (!isCash) {
+                    OutlinedTextField(
+                        value = last4,
+                        onValueChange = { input ->
+                            if (input.length <= 4 && input.all { it.isDigit() }) {
+                                last4 = input
+                            }
+                        },
+                        label = { Text("Last 4 Digits (Optional)") },
+                        placeholder = { Text("e.g. 4821") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                OutlinedTextField(
+                    value = balanceText,
+                    onValueChange = {
+                        if (it.matches(Regex("""^-?\d*\.?\d{0,2}$"""))) {
+                            balanceText = it
+                            balanceError = null
+                        }
+                    },
+                    label = { Text("Current Balance (₹, Optional)") },
+                    prefix = { Text("₹ ") },
+                    isError = balanceError != null,
+                    supportingText = balanceError?.let { msg -> { Text(msg) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanName = bankName.trim()
+                    if (cleanName.isEmpty()) {
+                        nameError = "Enter a bank or account name"
+                        return@Button
+                    }
+                    val trimmedBal = balanceText.trim()
+                    val parsedBalance = if (trimmedBal.isEmpty()) {
+                        null
+                    } else {
+                        val v = trimmedBal.toDoubleOrNull()
+                        if (v == null) {
+                            balanceError = "Enter a valid amount"
+                            return@Button
+                        }
+                        v
+                    }
+                    val cleanLast4 = if (isCash) null else last4.trim().takeIf { it.isNotEmpty() }
+                    onAdd(cleanName, cleanLast4, parsedBalance)
+                },
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Add Account")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun DeleteAccountDialog(
+    account: AccountSummary,
+    onDismiss: () -> Unit,
+    onConfirm: (deleteTransactions: Boolean) -> Unit
+) {
+    var deleteTransactions by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Delete ${account.displayTitle}?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "This removes the account card from Accounts & Total Balance. It won't come back on SMS sync (unless you add it again).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (account.transactionCount > 0) {
+                    val noun = if (account.transactionCount == 1) "transaction" else "transactions"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { deleteTransactions = !deleteTransactions }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = deleteTransactions,
+                            onCheckedChange = { deleteTransactions = it }
+                        )
+                        Text(
+                            text = "Also delete its ${account.transactionCount} $noun",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(deleteTransactions) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DebitRed,
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Delete")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

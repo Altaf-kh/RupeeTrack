@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Refresh
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rupeetrack.app.ui.AccountSummary
+import com.rupeetrack.app.ui.theme.DebitRed
 import com.rupeetrack.app.ui.theme.bankAccentColor
 import com.rupeetrack.app.util.FormatUtils
 import java.time.Instant
@@ -78,7 +80,7 @@ fun formatAccountUpdated(timestampMillis: Long): String {
 /**
  * Split-panel bank Account Card matching the user's screenshot:
  * Left pastel brand panel (logo emblem, bank name, xxLAST4) +
- * Right crisp white panel (monthly spend ↗, timestamp, wallet icon + live balance, refresh button).
+ * Right crisp white panel (monthly spend ↗, timestamp, wallet icon + live balance, refresh/delete buttons).
  */
 @Composable
 fun AccountSplitCard(
@@ -86,7 +88,8 @@ fun AccountSplitCard(
     onClick: () -> Unit,
     onRefreshClick: () -> Unit,
     modifier: Modifier = Modifier,
-    cardWidth: Dp? = 276.dp
+    cardWidth: Dp? = 276.dp,
+    onDeleteClick: (() -> Unit)? = null
 ) {
     val pastelBg = bankPastelSurface(account.bankName)
     val accent = bankAccentColor(account.bankName)
@@ -265,16 +268,31 @@ fun AccountSplitCard(
                         }
                     }
 
-                    IconButton(
-                        onClick = onRefreshClick,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Sync account SMS",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onDeleteClick != null) {
+                            IconButton(
+                                onClick = onDeleteClick,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete account",
+                                    tint = DebitRed.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onRefreshClick,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Sync account SMS",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }

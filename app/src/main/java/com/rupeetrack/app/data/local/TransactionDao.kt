@@ -72,4 +72,10 @@ interface TransactionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAccount(account: AccountEntity)
+
+    @Query("DELETE FROM accounts WHERE accountKey = :key")
+    suspend fun deleteAccountByKey(key: String)
+
+    @Query("DELETE FROM transactions WHERE TRIM(bankName) = :bankName AND TRIM(IFNULL(accountLast4, '')) = :last4")
+    suspend fun deleteTransactionsByAccount(bankName: String, last4: String): Int
 }

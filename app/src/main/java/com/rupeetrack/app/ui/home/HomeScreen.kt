@@ -234,7 +234,7 @@ fun HomeScreen(
         }
 
         // Accounts Carousel (Real-time bank balances matching user screenshot)
-        if (uiState.accountSummaries.isNotEmpty() && !hasActiveFilters) {
+        if (!hasActiveFilters) {
             item(key = "accounts_carousel") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
@@ -260,30 +260,61 @@ fun HomeScreen(
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "View all",
+                                text = if (uiState.accountSummaries.isEmpty()) "Add / Manage" else "Manage",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Icon(
                                 imageVector = Icons.Rounded.ChevronRight,
-                                contentDescription = "View all accounts",
+                                contentDescription = "Manage accounts",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
 
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(uiState.accountSummaries, key = { it.accountKey }) { acc ->
-                            AccountSplitCard(
-                                account = acc,
-                                onClick = { onAccountClick(acc) },
-                                onRefreshClick = onSyncSmsClick,
-                                cardWidth = 276.dp
-                            )
+                    if (uiState.accountSummaries.isNotEmpty()) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(uiState.accountSummaries, key = { it.accountKey }) { acc ->
+                                AccountSplitCard(
+                                    account = acc,
+                                    onClick = { onAccountClick(acc) },
+                                    onRefreshClick = onSyncSmsClick,
+                                    cardWidth = 276.dp
+                                )
+                            }
+                        }
+                    } else {
+                        PaperCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            cornerRadius = 12.dp,
+                            shadowOffset = 2.dp,
+                            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            onClick = onViewAllAccountsClick
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Tap to add a bank or cash account",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "+ Add",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }

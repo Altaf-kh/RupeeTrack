@@ -281,6 +281,10 @@ private fun RupeeTrackRoot(
                         newBalance = newBal
                     )
                 },
+                onDeleteAccount = { deleteTransactions ->
+                    viewModel.deleteAccount(selectedAccount, deleteTransactions)
+                    selectedAccountKey = null
+                },
                 onTransactionClick = { activeTransaction = it },
                 modifier = Modifier.padding(innerPadding)
             )
@@ -291,6 +295,8 @@ private fun RupeeTrackRoot(
                 onBack = { showAllAccounts = false },
                 onAccountClick = { selectedAccountKey = it.accountKey },
                 onRefreshClick = requestSmsSync,
+                onAddAccount = viewModel::addAccount,
+                onDeleteAccount = viewModel::deleteAccount,
                 modifier = Modifier.padding(innerPadding)
             )
 
