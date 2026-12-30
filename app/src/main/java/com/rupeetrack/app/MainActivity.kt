@@ -2,7 +2,9 @@ package com.rupeetrack.app
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,18 +56,41 @@ import com.rupeetrack.app.ui.components.AddCashSheet
 import com.rupeetrack.app.ui.components.TransactionDetailSheet
 import com.rupeetrack.app.ui.home.HomeScreen
 import com.rupeetrack.app.ui.theme.RupeeTrackTheme
+import com.rupeetrack.app.util.NotificationHelper
 
 class MainActivity : ComponentActivity() {
+    private var pendingOpenTransactionId by mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        NotificationHelper.ensureChannel(this)
+        handleNotificationIntent(intent)
         val app = application as RupeeTrackApp
 
         setContent {
             RupeeTrackTheme {
                 val vm: MainViewModel = viewModel(factory = MainViewModel.Factory(app.repository))
-                RupeeTrackRoot(viewModel = vm)
+                RupeeTrackRoot(
+                    viewModel = vm,
+                    pendingOpenTransactionId = pendingOpenTransactionId,
+                    onConsumePendingTransactionId = { pendingOpenTransactionId = null }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val txId = intent?.getLongExtra(NotificationHelper.EXTRA_TRANSACTION_ID, -1L) ?: -1L
+        if (txId > 0L) {
+            pendingOpenTransactionId = txId
+            intent?.removeExtra(NotificationHelper.EXTRA_TRANSACTION_ID)
         }
     }
 }
@@ -77,8 +102,16 @@ private fun hasReadSmsPermission(context: Context): Boolean {
     ) == PackageManager.PERMISSION_GRANTED
 }
 
+private fun hasPostNotificationsPermission(context: Context): Boolean {
+    return NotificationHelper.hasNotificationPermission(context)
+}
+
 @Composable
-private fun RupeeTrackRoot(viewModel: MainViewModel) {
+private fun RupeeTrackRoot(
+    viewModel: MainViewModel,
+    pendingOpenTransactionId: Long?,
+    onConsumePendingTransactionId: () -> Unit
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -95,22 +128,46 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val readGranted = grants[Manifest.permission.READ_SMS] == true
+        val readGranted = grants[Manifest.permission.READ_SMS] == true || hasReadSmsPermission(context)
+        val shouldSync = !wasReadSmsGranted && readGranted
         wasReadSmsGranted = readGranted
-        if (readGranted) {
+        if (shouldSync || grants[Manifest.permission.READ_SMS] == true) {
             viewModel.syncSmsInbox(context, silentIfNoNew = false)
         }
     }
 
     LaunchedEffect(Unit) {
-        if (hasReadSmsPermission(context)) {
+        val smsGranted = hasReadSmsPermission(context)
+        if (smsGranted) {
             wasReadSmsGranted = true
             viewModel.syncSmsInbox(context, silentIfNoNew = true)
-        } else if (!hasRequestedOnLaunch) {
+        }
+        if (!hasRequestedOnLaunch) {
             hasRequestedOnLaunch = true
-            smsPermissionLauncher.launch(
-                arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
-            )
+            val missing = buildList {
+                if (!smsGranted) {
+                    add(Manifest.permission.READ_SMS)
+                    add(Manifest.permission.RECEIVE_SMS)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPostNotificationsPermission(context)) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            if (missing.isNotEmpty()) {
+                smsPermissionLauncher.launch(missing.toTypedArray())
+            }
+        }
+    }
+
+    LaunchedEffect(pendingOpenTransactionId, uiState.allTransactions) {
+        val targetId = pendingOpenTransactionId ?: return@LaunchedEffect
+        val targetTx = uiState.allTransactions.find { it.id == targetId }
+        if (targetTx != null) {
+            selectedTab = 0
+            selectedAccountKey = null
+            showAllAccounts = false
+            activeTransaction = targetTx
+            onConsumePendingTransactionId()
         }
     }
 
@@ -286,7 +343,7 @@ private fun RupeeTrackRoot(viewModel: MainViewModel) {
             onDeleteCustomCategory = viewModel::deleteCustomCategory,
             onDismiss = { showAddCashSheet = false },
             onAdd = { amount, type, merchant, category, customName, note ->
-                viewModel.addCashTransaction(amount, type, merchant, category, customName, note)
+                viewModel.addCashTransaction(amount, type, merchant, category, customName, note, context)
                 showAddCashSheet = false
             }
         )

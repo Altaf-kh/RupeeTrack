@@ -20,6 +20,9 @@ interface TransactionDao {
     )
     fun observeInRange(startMillis: Long, endMillis: Long): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions WHERE timestamp > :sinceTimestamp ORDER BY timestamp ASC, id ASC")
+    suspend fun getTransactionsAfter(sinceTimestamp: Long): List<TransactionEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(transaction: TransactionEntity): Long
 

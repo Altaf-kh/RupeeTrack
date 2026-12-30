@@ -4,6 +4,7 @@ import android.app.Application
 import com.rupeetrack.app.data.local.AppDatabase
 import com.rupeetrack.app.data.preferences.BudgetPreferences
 import com.rupeetrack.app.data.repository.TransactionRepository
+import com.rupeetrack.app.util.NotificationHelper
 
 class RupeeTrackApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
@@ -13,5 +14,10 @@ class RupeeTrackApp : Application() {
             dao = database.transactionDao(),
             budgetPreferences = budgetPreferences
         )
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        NotificationHelper.ensureChannel(this)
     }
 }

@@ -16,6 +16,7 @@ import com.rupeetrack.app.data.repository.TransactionRepository
 import com.rupeetrack.app.ui.theme.color
 import com.rupeetrack.app.ui.theme.resolveCategoryColor
 import com.rupeetrack.app.util.FormatUtils
+import com.rupeetrack.app.util.NotificationHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -530,27 +531,35 @@ class MainViewModel(
         merchant: String,
         category: TransactionCategory,
         customCategoryName: String?,
-        note: String
+        note: String,
+        context: Context? = null
     ) {
+        val appContext = context?.applicationContext
         viewModelScope.launch {
-            repository.insert(
-                TransactionEntity(
-                    amount = amount,
-                    type = type,
-                    merchant = merchant.trim().ifBlank { if (type == TransactionType.CREDIT) "Cash Received" else "Cash Expense" },
-                    bankName = "Cash",
-                    accountLast4 = null,
-                    category = category,
-                    customCategoryName = customCategoryName,
-                    timestamp = System.currentTimeMillis(),
-                    rawSms = null,
-                    sender = null,
-                    note = note.trim(),
-                    isExcludedFromSpend = false,
-                    smsHash = null,
-                    isManual = true
-                )
+            val entity = TransactionEntity(
+                amount = amount,
+                type = type,
+                merchant = merchant.trim().ifBlank { if (type == TransactionType.CREDIT) "Cash Received" else "Cash Expense" },
+                bankName = "Cash",
+                accountLast4 = null,
+                category = category,
+                customCategoryName = customCategoryName,
+                timestamp = System.currentTimeMillis(),
+                rawSms = null,
+                sender = null,
+                note = note.trim(),
+                isExcludedFromSpend = false,
+                smsHash = null,
+                isManual = true
             )
+            val newId = repository.insert(entity)
+            if (newId > 0L && appContext != null) {
+                NotificationHelper.showTransactionNotification(
+                    context = appContext,
+                    transaction = entity.copy(id = newId),
+                    liveBalance = null
+                )
+            }
             syncState.update { it.first to "Added Cash transaction" }
         }
     }
@@ -575,6 +584,9 @@ class MainViewModel(
         viewModelScope.launch {
             syncState.update { true to null }
             val imported = repository.syncFromSmsInbox(appContext)
+            if (imported > 0 && !silentIfNoNew) {
+                NotificationHelper.showSyncSummaryNotification(appContext, imported)
+            }
             val msg = when {
                 imported > 0 -> "Imported $imported new transaction${if (imported == 1) "" else "s"} from SMS"
                 !silentIfNoNew -> "Accounts & SMS synced"
