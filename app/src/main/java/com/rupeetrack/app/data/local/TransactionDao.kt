@@ -61,6 +61,13 @@ interface TransactionDao {
     )
     suspend fun getUnclassifiedSmsTransactions(): List<TransactionEntity>
 
+    @Query(
+        "SELECT * FROM transactions " +
+            "WHERE isManual = 0 AND rawSms IS NOT NULL " +
+            "ORDER BY timestamp ASC, id ASC"
+    )
+    suspend fun getAllSmsTransactions(): List<TransactionEntity>
+
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun countAll(): Int
 

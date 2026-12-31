@@ -51,11 +51,31 @@ object SmsParser {
 
     // Promotional / spam / non-completed alerts
     private val SPAM_OR_NON_TXN_PATTERN = Regex(
-        """(?i)\b(?:pre[\s-]?approved|instant\s+loan|personal\s+loan\s+offer|apply\s+now|get\s+up\s+to|cashback\s+offer|flat\s+\d+%?\s+off|win\s+(?:rs|inr|₹)|congratulations|lucky\s+winner|click\s+here|bit\.ly|tinyurl|claim\s+now|limited\s+period|upgrade\s+your\s+card|kyc\s+(?:update|expired|pending)|will\s+be\s+blocked|account\s+suspended|is\s+due\s+on|payment\s+due\s+on|minimum\s+due|min\s+due|total\s+due|amount\s+due|bill\s+generated|statement\s+generated|e-?statement|payment\s+reminder|mandate\s+(?:is\s+)?created|autopay\s+(?:is\s+)?(?:registered|setup|set\s+up|enabled)|collect\s+request|has\s+requested\s+(?:rs|inr|₹|money)|requested\s+payment|declined|unsuccessful|could\s+not\s+be\s+processed|txn\s+failed|transaction\s+failed|payment\s+failed|insufficient\s+(?:funds|balance))\b"""
+        """(?i)\b(?:pre[\s-]?approved|instant\s+loan|personal\s+loan\s+offer|apply\s+now|get\s+up\s+to|cashback\s+offer|flat\s+\d+%?\s+off|win\s+(?:rs|inr|₹)|congratulations|lucky\s+winner|click\s+here|bit\.ly|tinyurl|claim\s+now|limited\s+period|upgrade\s+your\s+card|kyc\s+(?:update|expired|pending)|will\s+be\s+blocked|account\s+suspended|is\s+due\s+on|payment\s+due\s+on|minimum\s+due|min\s+due|total\s+due|amount\s+due|bill\s+generated|statement\s+generated|e-?statement|payment\s+reminder|mandate\s+(?:is\s+)?created|autopay\s+(?:is\s+)?(?:registered|setup|set\s+up|enabled)|collect\s+request|has\s+requested\s+(?:rs|inr|₹|money)|requested\s+payment|insufficient\s+(?:funds|balance))\b"""
+    )
+
+    // Future/conditional refund promises (money has NOT returned yet, or failed txn alert)
+    private val PENDING_FUTURE_REVERSAL_PATTERN = Regex(
+        """(?i)\b(?:will\s+be\s+(?:auto[\s-]?)?(?:reversed|refunded|credited|re[\s-]?credited|returned)|shall\s+be\s+(?:auto[\s-]?)?(?:reversed|refunded|credited)|may\s+be\s+(?:reversed|refunded)|would\s+be\s+(?:reversed|refunded)|if\s+(?:any\s+)?(?:amount\s+)?(?:is\s+|was\s+)?debited|reversal\s+within|refund\s+within|credited\s+within\s+\d+|refund\s+initiated)\b"""
+    )
+
+    // Explicit failure / cancellation / rejection signals
+    private val FAILED_PATTERN = Regex(
+        """(?i)\b(?:failed|declined|unsuccessful|not\s+successful|could\s+not\s+be\s+(?:processed|completed)|cannot\s+be\s+(?:processed|completed)|unable\s+to\s+process|not\s+processed|not\s+completed|timed\s*out|timeout|was\s+rejected|has\s+been\s+rejected|rejected\s+by|was\s+cancell?ed|has\s+been\s+cancell?ed|txn\s+cancell?ed|transaction\s+cancell?ed|payment\s+cancell?ed|returned\s+unpaid|dishonoured|dishonored|bounced)\b"""
+    )
+
+    // Explicit confirmation that a failed/returned payment is ALREADY credited back / reversed
+    private val COMPLETED_REVERSAL_PATTERN = Regex(
+        """(?i)\b(?:has\s+been\s+(?:auto[\s-]?)?reversed|have\s+been\s+(?:auto[\s-]?)?reversed|was\s+(?:auto[\s-]?)?reversed|is\s+(?:auto[\s-]?)?reversed|auto[\s-]?reversed|auto[\s-]?reversal|reversal\s+of|upi\s+reversal|imps\s+reversal|neft\s+reversal|reversed\s+(?:to|in|into|back)|txn\s+reversed|transaction\s+reversed|payment\s+reversed|amount\s+reversed|re[\s-]?credited|credited\s+back|refunded\s+(?:back|to|in|into)|has\s+been\s+refunded|is\s+refunded|was\s+refunded|refund\s+of\s+(?:rs\.?|inr|₹)?\s*[\d,]+|refund\s+credited|returned\s+to\s+your|has\s+been\s+returned|money\s+returned|payment\s+returned|bounced\s+back|upi\s+return|imps\s+return|neft\s+return)\b"""
+    )
+
+    // Bank/UPI/IMPS/RRN reference numbers (10-18 digits) used to deduplicate retried SMS and match reversals
+    private val REF_NUMBER_PATTERN = Regex(
+        """(?i)\b(?:upi\s*ref(?:\s*no\.?|\s*id)?|ref(?:\s*no\.?|no|erence)?|rrn|utr|txn\s*id|upi)\s*[:#\-/\s]?\s*(\d{10,18})\b"""
     )
 
     private val CREDIT_PATTERN = Regex(
-        """(?i)\b(?:credited|received|deposited|refund(?:ed)?|cashback\s+credited|salary\s+credited|reversed\s+to|added\s+to\s+your\s+(?:a/c|account|wallet))\b"""
+        """(?i)\b(?:credited|re[\s-]?credited|received|deposited|refund(?:ed)?|cashback\s+credited|salary\s+credited|reversed\s+(?:to|in|into|back)|auto[\s-]?reversed|auto[\s-]?reversal|reversal\s+of|returned\s+to\s+your|added\s+to\s+your\s+(?:a/c|account|wallet))\b"""
     )
 
     private val DEBIT_PATTERN = Regex(
@@ -198,6 +218,37 @@ object SmsParser {
         return bankName == "Bank" && accountLast4 == null && !HAS_BANK_OR_INSTRUMENT_SIGNAL.containsMatchIn(cleaned)
     }
 
+    /**
+     * Returns true when an SMS confirms money has ALREADY been reversed, refunded, re-credited,
+     * or returned to the user's account (NOT a future "will be refunded" promise).
+     */
+    fun isExplicitReversalOrRefundCredit(body: String): Boolean {
+        val cleaned = body.replace("\r", " ").replace("\n", " ").replace(Regex("""\s+"""), " ").trim()
+        if (cleaned.isEmpty()) return false
+        if (PENDING_FUTURE_REVERSAL_PATTERN.containsMatchIn(cleaned)) return false
+        return COMPLETED_REVERSAL_PATTERN.containsMatchIn(cleaned)
+    }
+
+    /**
+     * Returns true when an SMS reports a failed/cancelled/declined/timed-out payment WITHOUT
+     * confirming an immediate completed reversal/refund credit back to the account.
+     */
+    fun isFailedOrPendingRefundSms(body: String): Boolean {
+        val cleaned = body.replace("\r", " ").replace("\n", " ").replace(Regex("""\s+"""), " ").trim()
+        if (cleaned.isEmpty()) return false
+        if (PENDING_FUTURE_REVERSAL_PATTERN.containsMatchIn(cleaned)) return true
+        return FAILED_PATTERN.containsMatchIn(cleaned) && !COMPLETED_REVERSAL_PATTERN.containsMatchIn(cleaned)
+    }
+
+    /**
+     * Extracts a 10–18 digit UPI/IMPS/NEFT/RRN reference number when present, used to deduplicate
+     * duplicate SMS broadcasts and accurately pair reversals with their original debit.
+     */
+    fun extractRefNumber(body: String): String? {
+        val cleaned = body.replace("\r", " ").replace("\n", " ").replace(Regex("""\s+"""), " ")
+        return REF_NUMBER_PATTERN.find(cleaned)?.groupValues?.get(1)
+    }
+
     fun parse(
         body: String,
         sender: String? = null,
@@ -206,9 +257,10 @@ object SmsParser {
         val cleaned = body.replace("\r", " ").replace("\n", " ").replace(Regex("""\s+"""), " ").trim()
         if (cleaned.length < 15) return null
 
-        // Reject OTPs, spam, promotions, failed/declined, reminders, and non-bank payment receipts
+        // Reject OTPs, spam, promotions, reminders, failed/pending-refund alerts, and non-bank payment receipts
         if (OTP_PATTERN.containsMatchIn(cleaned)) return null
         if (SPAM_OR_NON_TXN_PATTERN.containsMatchIn(cleaned)) return null
+        if (isFailedOrPendingRefundSms(cleaned)) return null
         if (isNonBankReceiptSms(cleaned, sender)) return null
 
         // Must have an explicit debit or credit signal
@@ -291,6 +343,12 @@ object SmsParser {
     }
 
     private fun detectTransactionType(text: String): TransactionType? {
+        // Reversal/refund/return credits often quote the original debit earlier in the sentence
+        // (e.g. "Rs.200 sent to X has been reversed/credited back to A/c X3723") -> ALWAYS CREDIT.
+        if (isExplicitReversalOrRefundCredit(text)) {
+            return TransactionType.CREDIT
+        }
+
         val creditMatch = CREDIT_PATTERN.find(text)
         val debitMatch = DEBIT_PATTERN.find(text)
 

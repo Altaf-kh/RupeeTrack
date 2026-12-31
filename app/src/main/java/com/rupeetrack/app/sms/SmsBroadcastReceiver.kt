@@ -8,6 +8,7 @@ import com.rupeetrack.app.data.local.AccountEntity
 import com.rupeetrack.app.data.local.AppDatabase
 import com.rupeetrack.app.data.local.TransactionType
 import com.rupeetrack.app.data.local.buildAccountKey
+import com.rupeetrack.app.data.repository.TransactionRepository
 import com.rupeetrack.app.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,8 +35,11 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                     val parsed = SmsParser.parse(body = fullBody, sender = sender, timestamp = timestamp)
                     if (parsed != null) {
                         val entity = parsed.toEntity()
-                        val insertedId = dao.insert(entity)
                         val key = buildAccountKey(parsed.bankName, parsed.accountLast4)
+
+                        // Skip duplicate broadcasts carrying the exact same bank/UPI Ref No., type & amount
+                        val isRefDuplicate = TransactionRepository.hasRefDuplicate(dao, entity)
+                        val insertedId = if (isRefDuplicate) 0L else dao.insert(entity)
                         val existing = dao.getAccountByKey(key)
 
                         if (parsed.availableBalance != null) {
@@ -54,6 +58,11 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         }
 
                         if (insertedId > 0L) {
+                            if (parsed.type == TransactionType.CREDIT &&
+                                SmsParser.isExplicitReversalOrRefundCredit(fullBody)
+                            ) {
+                                TransactionRepository.reconcileAll(dao)
+                            }
                             val liveBalance = if (parsed.availableBalance != null) {
                                 parsed.availableBalance
                             } else {

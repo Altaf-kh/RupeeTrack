@@ -6,12 +6,14 @@ import com.rupeetrack.app.data.local.CustomCategoryEntity
 import com.rupeetrack.app.data.local.TransactionCategory
 import com.rupeetrack.app.data.local.TransactionDao
 import com.rupeetrack.app.data.local.TransactionEntity
+import com.rupeetrack.app.data.local.TransactionType
 import com.rupeetrack.app.data.local.buildAccountKey
 import com.rupeetrack.app.data.preferences.BudgetPreferences
 import com.rupeetrack.app.sms.SmsParser
 import com.rupeetrack.app.sms.SmsReader
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlin.math.abs
 
 class TransactionRepository(
     private val dao: TransactionDao,
@@ -56,6 +58,8 @@ class TransactionRepository(
         }
         return removed
     }
+
+    suspend fun reconcileSmsTransactions(): Int = reconcileAll(dao)
 
     suspend fun addCustomCategory(name: String, colorHex: Long): Long {
         val trimmed = name.trim()
@@ -131,7 +135,19 @@ class TransactionRepository(
         val scan = SmsReader.readInboxAll(context.applicationContext)
         val hiddenKeys = budgetPreferences.hiddenAccountKeys.first()
         val insertedCount = if (scan.transactions.isNotEmpty()) {
-            val insertedIds = dao.insertAll(scan.transactions)
+            // Skip duplicate SMS carrying the exact same bank/UPI Ref No., account, type & amount
+            val existingSms = dao.getAllSmsTransactions()
+            val seenRefs = existingSms.mapNotNull { tx ->
+                val ref = tx.rawSms?.let { SmsParser.extractRefNumber(it) } ?: return@mapNotNull null
+                refKey(tx.accountKey, tx.type, tx.amount, ref)
+            }.toMutableSet()
+
+            val uniqueToInsert = scan.transactions.filter { tx ->
+                val ref = tx.rawSms?.let { SmsParser.extractRefNumber(it) } ?: return@filter true
+                seenRefs.add(refKey(tx.accountKey, tx.type, tx.amount, ref))
+            }
+
+            val insertedIds = if (uniqueToInsert.isNotEmpty()) dao.insertAll(uniqueToInsert) else emptyList()
             // Backfill availableBalance on already-stored transactions from v1.0.5
             scan.transactions.forEach { tx ->
                 val hash = tx.smsHash
@@ -173,6 +189,145 @@ class TransactionRepository(
             }
         }
 
+        // Reconcile failed alerts, reversed credits, truncated honorifics & matching debit/reversal pairs
+        reconcileAll(dao)
+
         return insertedCount
+    }
+
+    companion object {
+        private const val REVERSAL_MATCH_WINDOW_MS = 72L * 60L * 60L * 1000L // 72 hours
+        private const val AUTO_REVERSED_NOTE = "Auto-reversed / Refunded"
+        private val BARE_HONORIFICS = setOf("mr", "mrs", "ms", "dr", "shri", "sh", "smt", "m/s", "prof")
+
+        private fun refKey(accountKey: String, type: TransactionType, amount: Double, refNo: String): String {
+            val paise = kotlin.math.round(amount * 100.0).toLong()
+            return "$accountKey|${type.name}|$paise|$refNo"
+        }
+
+        suspend fun hasRefDuplicate(dao: TransactionDao, candidate: TransactionEntity): Boolean {
+            val raw = candidate.rawSms ?: return false
+            val ref = SmsParser.extractRefNumber(raw) ?: return false
+            val targetKey = refKey(candidate.accountKey, candidate.type, candidate.amount, ref)
+            val windowStart = candidate.timestamp - 24L * 60L * 60L * 1000L
+            return dao.getTransactionsAfter(windowStart).any { existing ->
+                val existingRef = existing.rawSms?.let { SmsParser.extractRefNumber(it) } ?: return@any false
+                refKey(existing.accountKey, existing.type, existing.amount, existingRef) == targetKey
+            }
+        }
+
+        /**
+         * Safely reconciles stored SMS transactions:
+         * 1. Deletes failed / pending-refund alerts that should never appear as debits.
+         * 2. Flips misclassified reversal/refund/return credits from DEBIT -> CREDIT.
+         * 3. Repairs merchant names truncated at honorific dots (e.g. "Mr" -> "Mr Rajesh Kumar").
+         * 4. Deduplicates retried SMS broadcasts with the exact same Ref No., account, type & amount.
+         * 5. Auto-pairs each reversal/refund CREDIT with its matching DEBIT (within 72h) and marks
+         *    both excluded from spending totals ("REVERSED") while keeping live bank balance exact.
+         */
+        suspend fun reconcileAll(dao: TransactionDao): Int {
+            var changes = 0
+            val all = dao.getAllSmsTransactions().toMutableList()
+            val survivors = mutableListOf<TransactionEntity>()
+            val seenRefKeys = mutableSetOf<String>()
+
+            for (tx in all) {
+                val raw = tx.rawSms ?: continue
+
+                // 1. Delete failed / pending-refund SMS alerts
+                if (SmsParser.isFailedOrPendingRefundSms(raw)) {
+                    dao.deleteById(tx.id)
+                    changes++
+                    continue
+                }
+
+                // 2. Flip misclassified reversal/refund rows DEBIT -> CREDIT + fix honorifics
+                var current = tx
+                var updated = false
+                if (current.type == TransactionType.DEBIT && SmsParser.isExplicitReversalOrRefundCredit(raw)) {
+                    current = current.copy(type = TransactionType.CREDIT)
+                    updated = true
+                }
+                if (current.merchant.trim().lowercase() in BARE_HONORIFICS) {
+                    val reparsed = SmsParser.parse(raw, current.sender, current.timestamp)
+                    if (reparsed != null && reparsed.merchant.length > current.merchant.length) {
+                        current = current.copy(merchant = reparsed.merchant)
+                        updated = true
+                    }
+                }
+
+                // 3. Deduplicate exact duplicate Ref-No. SMS broadcasts
+                val ref = SmsParser.extractRefNumber(raw)
+                if (ref != null) {
+                    val key = refKey(current.accountKey, current.type, current.amount, ref)
+                    if (!seenRefKeys.add(key)) {
+                        dao.deleteById(current.id)
+                        changes++
+                        continue
+                    }
+                }
+
+                if (updated) {
+                    dao.update(current)
+                    changes++
+                }
+                survivors.add(current)
+            }
+
+            // 4. Auto-pair explicit reversal/refund CREDIT with matching DEBIT (same account & amount within 72h)
+            val pairedIds = mutableSetOf<Long>()
+            val debits = survivors.filter { it.type == TransactionType.DEBIT }
+            val reversals = survivors.filter {
+                it.type == TransactionType.CREDIT &&
+                    it.rawSms != null &&
+                    SmsParser.isExplicitReversalOrRefundCredit(it.rawSms)
+            }
+
+            for (rev in reversals) {
+                if (rev.id in pairedIds) continue
+                val revRef = rev.rawSms?.let { SmsParser.extractRefNumber(it) }
+
+                val candidates = debits.filter { debit ->
+                    debit.id !in pairedIds &&
+                        debit.accountKey == rev.accountKey &&
+                        abs(debit.amount - rev.amount) < 0.01 &&
+                        debit.timestamp <= rev.timestamp + 60_000L &&
+                        (rev.timestamp - debit.timestamp) <= REVERSAL_MATCH_WINDOW_MS
+                }
+
+                val match = candidates.firstOrNull { debit ->
+                    revRef != null && debit.rawSms?.let { SmsParser.extractRefNumber(it) } == revRef
+                } ?: candidates.lastOrNull { debit ->
+                    debit.merchant.equals(rev.merchant, ignoreCase = true) &&
+                        !debit.merchant.equals("Bank Debit", ignoreCase = true)
+                } ?: candidates.lastOrNull()
+
+                if (match != null) {
+                    pairedIds.add(match.id)
+                    pairedIds.add(rev.id)
+
+                    if (!match.isExcludedFromSpend || match.note.isBlank()) {
+                        dao.update(
+                            match.copy(
+                                isExcludedFromSpend = true,
+                                note = match.note.ifBlank { AUTO_REVERSED_NOTE }
+                            )
+                        )
+                        changes++
+                    }
+                    if (!rev.isExcludedFromSpend || rev.note.isBlank()) {
+                        dao.update(
+                            rev.copy(
+                                isExcludedFromSpend = true,
+                                note = rev.note.ifBlank { AUTO_REVERSED_NOTE }
+                            )
+                        )
+                        changes++
+                    }
+                }
+            }
+
+            return changes
+        }
     }
 }

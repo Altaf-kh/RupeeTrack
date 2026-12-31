@@ -137,8 +137,16 @@ fun TransactionRow(
                     )
 
                     if (transaction.isExcludedFromSpend) {
+                        val badgeLabel = if (
+                            transaction.note.contains("reversed", ignoreCase = true) ||
+                            transaction.note.contains("refunded", ignoreCase = true)
+                        ) {
+                            "REVERSED"
+                        } else {
+                            "EXCLUDED"
+                        }
                         Text(
-                            text = "EXCLUDED",
+                            text = badgeLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold
                             ),

@@ -400,4 +400,59 @@ class SmsParserTest {
         assertNotNull(fuelParsed)
         assertEquals(TransactionCategory.FUEL, fuelParsed!!.category)
     }
+
+    // ==================== FAILED / REVERSED / REFUND / REF NO. ====================
+
+    @Test
+    fun failedAndPendingRefundAlerts_areRejected() {
+        val failedSamples = listOf(
+            "Your UPI transaction of Rs.200.00 sent to Rangrej Mohammad Sak Has from Kotak Bank AC X3723 has failed.",
+            "Rs.200.00 debited from Kotak Bank AC X3723 has failed and will be refunded within 3-5 working days.",
+            "Transaction of Rs.4,248.00 from AC X3723 could not be completed. If debited, amount will be reversed.",
+            "Payment of Rs.200.00 to Sandeep Kumar timed out and was cancelled.",
+            "Your IMPS transfer of Rs.2,000.00 from HDFC Bank A/c **4821 was rejected by beneficiary bank.",
+            "Rs.500.00 debited from SBI A/c X9012. Refund initiated; will be credited within 48 hrs."
+        )
+
+        failedSamples.forEach { sms ->
+            assertTrue("Should detect failed/pending: $sms", SmsParser.isFailedOrPendingRefundSms(sms))
+            assertNull("Should reject failed/pending SMS: $sms", SmsParser.parse(sms, "JM-KOTAKB", fixedTime))
+        }
+    }
+
+    @Test
+    fun completedReversalAndRefundSms_alwaysParsedAsCreditEvenAfterDebitWord() {
+        val reversalSamples = listOf(
+            "Sent Rs.200.00 from Kotak Bank AC X3723 to Rangrej Mohammad Sak Has on 31-12-26 failed and has been reversed to your account. Ref 636599887766.",
+            "Debit of Rs.200.00 on Kotak Bank AC X3723 has been reversed back. Avl Bal: Rs.5,000.00. UPI Ref 636599887766.",
+            "UPI txn of Rs.4,248.00 paid from HDFC Bank A/c **4821 has been auto-reversed. Credited back to A/c **4821.",
+            "Your transaction of Rs.350.00 on ICICI Bank Card XX7734 was refunded to your account on 31-Dec-26.",
+            "Rs.200.00 sent from SBI A/c X9012 returned to your account. Refno 636511223344.",
+            "Reversal of Rs.200.00 for failed UPI txn credited to Kotak Bank AC X3723. Ref 636599887766."
+        )
+
+        reversalSamples.forEach { sms ->
+            assertTrue("Should detect completed reversal: $sms", SmsParser.isExplicitReversalOrRefundCredit(sms))
+            val parsed = SmsParser.parse(sms, "JM-KOTAKB", fixedTime)
+            assertNotNull("Should parse completed reversal as CREDIT: $sms", parsed)
+            assertEquals("Must be CREDIT, not DEBIT for: $sms", TransactionType.CREDIT, parsed!!.type)
+        }
+    }
+
+    @Test
+    fun extractRefNumber_extractsCommonIndianBankFormats() {
+        assertEquals(
+            "636599887766",
+            SmsParser.extractRefNumber("Sent Rs.200.00 from Kotak Bank AC X3723. UPI Ref 636599887766.")
+        )
+        assertEquals(
+            "636400998877",
+            SmsParser.extractRefNumber("Dear UPI user A/C X9012 debited by 250.00 Refno 636400998877.")
+        )
+        assertEquals(
+            "636387654321",
+            SmsParser.extractRefNumber("ICICI Bank Acct XX7734 debited for Rs 1,850.00; BLINKIT credited. UPI:636387654321.")
+        )
+        assertNull(SmsParser.extractRefNumber("Sent Rs.500.00 from HDFC Bank A/c **4821 on 29-12-26."))
+    }
 }
