@@ -54,6 +54,13 @@ interface TransactionDao {
     @Query("DELETE FROM transactions WHERE smsHash LIKE 'sample_%'")
     suspend fun deleteSampleTransactions(): Int
 
+    @Query(
+        "SELECT * FROM transactions " +
+            "WHERE isManual = 0 AND rawSms IS NOT NULL AND bankName = 'Bank' " +
+            "AND (accountLast4 IS NULL OR accountLast4 = '')"
+    )
+    suspend fun getUnclassifiedSmsTransactions(): List<TransactionEntity>
+
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun countAll(): Int
 

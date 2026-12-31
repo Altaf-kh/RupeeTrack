@@ -8,6 +8,7 @@ import com.rupeetrack.app.data.local.TransactionDao
 import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.local.buildAccountKey
 import com.rupeetrack.app.data.preferences.BudgetPreferences
+import com.rupeetrack.app.sms.SmsParser
 import com.rupeetrack.app.sms.SmsReader
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -42,6 +43,19 @@ class TransactionRepository(
     }
 
     suspend fun removeLegacySampleData(): Int = dao.deleteSampleTransactions()
+
+    suspend fun cleanupNonBankReceiptTransactions(): Int {
+        val candidates = dao.getUnclassifiedSmsTransactions()
+        var removed = 0
+        candidates.forEach { tx ->
+            val raw = tx.rawSms ?: return@forEach
+            if (SmsParser.isNonBankReceiptSms(raw, tx.sender)) {
+                dao.deleteById(tx.id)
+                removed++
+            }
+        }
+        return removed
+    }
 
     suspend fun addCustomCategory(name: String, colorHex: Long): Long {
         val trimmed = name.trim()

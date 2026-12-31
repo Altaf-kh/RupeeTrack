@@ -464,6 +464,7 @@ class MainViewModel(
     init {
         viewModelScope.launch {
             repository.removeLegacySampleData()
+            repository.cleanupNonBankReceiptTransactions()
         }
     }
 

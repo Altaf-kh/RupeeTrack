@@ -355,4 +355,49 @@ class SmsParserTest {
         assertEquals("3723", alert.accountLast4)
         assertEquals(4485.0, alert.balance, 0.001)
     }
+
+    // ==================== NON-BANK RECEIPTS & REGRESSION TESTS ====================
+
+    @Test
+    fun telecomAndBillerReceipts_areRejectedAsNonBankConfirmations() {
+        val receipts = listOf(
+            "VM-ViCARE" to "Payment of Rs. 512.36 received for your Vi number 9876543210. Thank you!",
+            "AD-Vi" to "We have received Rs.512.36 against your Vi postpaid bill. Ref 123456.",
+            "JM-VODA" to "Recharge of Rs.512.36 is successful on your Vi number 9876543210. Pack activated.",
+            "AX-JIOINF" to "Recharge of Rs.299.00 credited to your Jio number 9988776655. Thank you for recharging.",
+            "VK-AIRTEL" to "Thank you for your payment of Rs.479.00 received for your Airtel number.",
+            "JD-BESCOM" to "Bill payment of Rs.1,240.00 received towards your electricity bill."
+        )
+
+        receipts.forEach { (sender, sms) ->
+            assertNull("Should reject non-bank confirmation ($sender): $sms", SmsParser.parse(sms, sender, fixedTime))
+        }
+    }
+
+    @Test
+    fun kotak_vodafoneIdeaDebit_stillParsedAsBillsDebit() {
+        val sms = "Sent Rs.512.36 from Kotak Bank AC X3723 to Vodafone Idea Limited on 31-12-26. UPI Ref 636512345678."
+        val parsed = SmsParser.parse(sms, sender = "JM-KOTAKB", timestamp = fixedTime)
+
+        assertNotNull(parsed)
+        assertEquals(512.36, parsed!!.amount, 0.001)
+        assertEquals(TransactionType.DEBIT, parsed.type)
+        assertEquals("Kotak", parsed.bankName)
+        assertEquals("3723", parsed.accountLast4)
+        assertEquals(TransactionCategory.BILLS, parsed.category)
+    }
+
+    @Test
+    fun kotak_honorificAndPetroleum_parsedCleanly() {
+        val personSms = "Sent Rs.4,248.00 from Kotak Bank AC X3723 to Mr. Rajesh Kumar on 31-12-26. Ref 636500112233."
+        val personParsed = SmsParser.parse(personSms, sender = "JM-KOTAKB", timestamp = fixedTime)
+        assertNotNull(personParsed)
+        assertEquals("Mr Rajesh Kumar", personParsed!!.merchant)
+        assertEquals(TransactionType.DEBIT, personParsed.type)
+
+        val fuelSms = "Sent Rs.100.00 from Kotak Bank AC X3723 to M M PETROLEUM on 31-12-26. Ref 636500445566."
+        val fuelParsed = SmsParser.parse(fuelSms, sender = "JM-KOTAKB", timestamp = fixedTime)
+        assertNotNull(fuelParsed)
+        assertEquals(TransactionCategory.FUEL, fuelParsed!!.category)
+    }
 }

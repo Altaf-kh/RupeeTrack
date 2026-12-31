@@ -161,7 +161,42 @@ object SmsParser {
         Regex("""(?i)\bupi\b""") to "UPI"
     )
 
+    // Non-bank telecom/utility/biller confirmation SMS (e.g. Vi/Jio/Airtel "Payment of Rs.512.36 received for your Vi number")
+    private val NON_BANK_RECEIPT_PATTERN = Regex(
+        """(?i)\b(?:received\s+(?:for|against|towards|on)\s+(?:your\s+)?(?:vi|vodafone|idea|jio|airtel|bsnl|mobile|prepaid|postpaid|broadband|fiber|dth|tata\s*play|dish\s*tv|electricity|gas|water|policy|insurance|bill|plan|number|order|booking|subscription)|payment\s+(?:of\s+(?:rs\.?|inr|₹)?\s*[\d,]+(?:\.\d{1,2})?\s+)?(?:is\s+|has\s+been\s+)?received\s+(?:for|against|towards|on|via)|we\s+have\s+received\s+(?:your\s+)?(?:payment|rs\.?|inr|₹)|thank\s+you\s+for\s+(?:your\s+)?(?:payment|recharging|recharge|bill\s+payment)|recharge\s+(?:of\s+(?:rs\.?|inr|₹)?\s*[\d,]+(?:\.\d{1,2})?\s+)?(?:is\s+|has\s+been\s+)?(?:successful|done|completed|received|credited|processed)|successfully\s+recharged|bill\s+payment\s+(?:of\s+(?:rs\.?|inr|₹)?\s*[\d,]+(?:\.\d{1,2})?\s+)?(?:is\s+)?(?:received|successful|done)|pack\s+(?:activated|is\s+active)|plan\s+(?:activated|is\s+active)|talktime\s+(?:received|credited)|your\s+(?:vi|vodafone|jio|airtel|bsnl)\s+(?:number|prepaid|postpaid|recharge|bill|plan)|vodafone\s+idea\s+(?:number|bill|recharge))\b"""
+    )
+
+    private val NON_BANK_SENDER_PATTERN = Regex(
+        """(?i)(?:^|[-_])(?:voda|vodafn|vodafone|idea|ideac|myvi|vi|vicare|viin|visms|viapp|vitel|vipost|viprep|vimsg|jio|jioinf|jionet|jiofib|jiomar|airtel|airtlm|bsnl|tatap|tatasky|dishtv|d2h|swiggy|zomato|amazon|amzind|flpkrt|myntra|blinkt|zepto|bigbkt|irctc|uberi|olacab|rapido|msedcl|bescom|tpddl|adanie)(?:$|[-_])"""
+    )
+
+    private val HAS_BANK_OR_INSTRUMENT_SIGNAL = Regex(
+        """(?i)\b(?:a/c|acct|account\s*(?:no\.?|number|ending|x+|\*+|\d)|credit\s+card|debit\s+card|card\s*(?:no\.?|ending|x+|\*+)|bank|upi|neft|imps|rtgs|avl\.?\s*bal|available\s+bal|wallet|atm)\b"""
+    )
+
+    private val HONORIFIC_DOT_PATTERN = Regex(
+        """(?i)\b(mr|mrs|ms|dr|shri|sh|smt|m/s|prof)\.\s+"""
+    )
+
     private val KNOWN_ACRONYMS = setOf("ATM", "UPI", "NEFT", "IMPS", "RTGS", "IRCTC", "KFC", "HPCL", "BPCL", "IOCL", "PVR", "LIC", "EMI", "HDFC", "SBI", "ICICI", "POS", "VPA", "TV", "AC")
+
+    /**
+     * Returns true when an SMS is a telecom/utility/merchant payment confirmation receipt
+     * (e.g. Vi/Jio/Airtel "Payment received for your Vi number") rather than a real bank/wallet alert.
+     */
+    fun isNonBankReceiptSms(body: String, sender: String? = null): Boolean {
+        val cleaned = body.replace("\r", " ").replace("\n", " ").replace(Regex("""\s+"""), " ").trim()
+        if (cleaned.isEmpty()) return false
+        if (NON_BANK_RECEIPT_PATTERN.containsMatchIn(cleaned)) return true
+        val bankName = detectBank(cleaned, sender)
+        val accountLast4 = extractAccountLast4(cleaned)
+        if (!sender.isNullOrBlank() && bankName == "Bank" && accountLast4 == null &&
+            NON_BANK_SENDER_PATTERN.containsMatchIn(sender)
+        ) {
+            return true
+        }
+        return bankName == "Bank" && accountLast4 == null && !HAS_BANK_OR_INSTRUMENT_SIGNAL.containsMatchIn(cleaned)
+    }
 
     fun parse(
         body: String,
@@ -171,9 +206,10 @@ object SmsParser {
         val cleaned = body.replace("\r", " ").replace("\n", " ").replace(Regex("""\s+"""), " ").trim()
         if (cleaned.length < 15) return null
 
-        // Reject OTPs, spam, promotions, failed/declined, and reminders
+        // Reject OTPs, spam, promotions, failed/declined, reminders, and non-bank payment receipts
         if (OTP_PATTERN.containsMatchIn(cleaned)) return null
         if (SPAM_OR_NON_TXN_PATTERN.containsMatchIn(cleaned)) return null
+        if (isNonBankReceiptSms(cleaned, sender)) return null
 
         // Must have an explicit debit or credit signal
         val type = detectTransactionType(cleaned) ?: return null
@@ -184,7 +220,8 @@ object SmsParser {
 
         val bankName = detectBank(cleaned, sender)
         val accountLast4 = extractAccountLast4(cleaned)
-        val merchant = extractMerchant(cleaned, type)
+        val normalizedForMerchant = cleaned.replace(HONORIFIC_DOT_PATTERN, "$1 ")
+        val merchant = extractMerchant(normalizedForMerchant, type)
         val category = categorize(merchant, cleaned, type)
         val availableBalance = extractAvailableBalance(cleaned)
         val hash = computeHash(sender, cleaned, timestamp)
@@ -456,7 +493,7 @@ object SmsParser {
             Regex("""\b(blinkit|zepto|instamart|bigbasket|dmart|d-mart|jiomart|reliance\s*smart|more\s*retail|supermarket|grocery|groceries|licious|nature's\s*basket|milk|country\s*delight)\b""").containsMatchIn(hay) ->
                 TransactionCategory.GROCERIES
 
-            Regex("""\b(petrol|diesel|fuel|hpcl|bpcl|iocl|indian\s*oil|shell|bharat\s*petroleum|hindustan\s*petroleum)\b""").containsMatchIn(hay) ->
+            Regex("""\b(petrol|petroleum|petrol\s*pump|diesel|fuel|filling\s*station|gas\s*station|hpcl|bpcl|iocl|indian\s*oil|shell|bharat\s*petroleum|hindustan\s*petroleum)\b""").containsMatchIn(hay) ->
                 TransactionCategory.FUEL
 
             Regex("""\b(emi|loan\s+emi|bajaj\s*finserv|home\s+loan|car\s+loan|personal\s+loan)\b""").containsMatchIn(hay) ->
