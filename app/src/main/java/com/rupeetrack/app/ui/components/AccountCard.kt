@@ -250,7 +250,7 @@ fun AccountSplitCard(
                             )
                             Text(
                                 text = account.currentBalance?.let {
-                                    FormatUtils.formatCurrency(it, false)
+                                    FormatUtils.formatCurrency(it, true)
                                 } ?: "Set balance",
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontFamily = FontFamily.Monospace,

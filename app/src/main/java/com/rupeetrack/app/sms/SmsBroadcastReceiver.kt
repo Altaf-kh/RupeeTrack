@@ -9,6 +9,7 @@ import com.rupeetrack.app.data.local.AppDatabase
 import com.rupeetrack.app.data.local.TransactionType
 import com.rupeetrack.app.data.local.buildAccountKey
 import com.rupeetrack.app.data.repository.TransactionRepository
+import com.rupeetrack.app.util.AccountBalanceCalculator
 import com.rupeetrack.app.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,18 +64,15 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                             ) {
                                 TransactionRepository.reconcileAll(dao)
                             }
+                            val updatedAccount = dao.getAccountByKey(key)
                             val liveBalance = if (parsed.availableBalance != null) {
                                 parsed.availableBalance
                             } else {
-                                existing?.lastKnownBalance?.let { startBal ->
-                                    var bal = startBal
-                                    val newerTxs = dao.getTransactionsAfter(existing.balanceTimestamp)
-                                        .filter { it.accountKey == key }
-                                    newerTxs.forEach { tx ->
-                                        if (tx.type == TransactionType.CREDIT) bal += tx.amount else bal -= tx.amount
-                                    }
-                                    bal
-                                }
+                                val relevantTxs = updatedAccount?.let { acc ->
+                                    dao.getTransactionsAfter(acc.balanceTimestamp)
+                                        .filter { it.accountKey.equals(key, ignoreCase = true) }
+                                }.orEmpty()
+                                AccountBalanceCalculator.compute(updatedAccount, relevantTxs).liveBalance
                             }
                             NotificationHelper.showTransactionNotification(
                                 context = appContext,

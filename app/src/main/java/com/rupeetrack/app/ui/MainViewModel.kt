@@ -15,6 +15,7 @@ import com.rupeetrack.app.data.preferences.BudgetPreferences
 import com.rupeetrack.app.data.repository.TransactionRepository
 import com.rupeetrack.app.ui.theme.color
 import com.rupeetrack.app.ui.theme.resolveCategoryColor
+import com.rupeetrack.app.util.AccountBalanceCalculator
 import com.rupeetrack.app.util.FormatUtils
 import com.rupeetrack.app.util.NotificationHelper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +62,10 @@ data class AccountSummary(
     val lastBalanceTimestamp: Long,
     val isManualBalance: Boolean,
     val deltaTxCount: Int,
-    val transactionCount: Int = 0
+    val transactionCount: Int = 0,
+    val baseBalance: Double? = null,
+    val deltaDebit: Double = 0.0,
+    val deltaCredit: Double = 0.0
 ) {
     val displayTitle: String
         get() = if (!accountLast4.isNullOrBlank()) "$bankName ••$accountLast4" else bankName
@@ -310,89 +314,58 @@ class MainViewModel(
         }
         val safeDailyBudgetLeft = ((budgetLimit - monthlySpent).coerceAtLeast(0.0)) / remainingDaysInMonth
 
-        // Build real-time accurate account summaries
-        val txByAccount = sortedAll.groupBy { it.accountKey }
-        val accountMap = storedAccounts.associateBy { it.accountKey }
-        val allAccountKeys = (txByAccount.keys + accountMap.keys)
-            .filter { it.isNotBlank() && it !in hiddenAccountKeys }
+        // Build real-time accurate account summaries using exact paise arithmetic
+        val numberedKeysByBankLower = (sortedAll.map { it.accountKey } + storedAccounts.map { it.accountKey })
+            .map { key ->
+                val parts = key.split(":", limit = 2)
+                parts.getOrNull(0)?.trim()?.lowercase().orEmpty() to parts.getOrNull(1)?.trim().orEmpty()
+            }
+            .filter { (bank, last4) -> bank.isNotEmpty() && last4.isNotEmpty() }
+            .distinct()
+            .groupBy({ it.first }, { "${it.first}:${it.second}" })
 
-        val accountSummaries = allAccountKeys.map { key ->
-            val accTxs = txByAccount[key].orEmpty()
-            val stored = accountMap[key]
+        val txByAccount = sortedAll.groupBy {
+            AccountBalanceCalculator.canonicalizeKey(it.accountKey, numberedKeysByBankLower)
+        }
+        val accountMap = storedAccounts
+            .groupBy { AccountBalanceCalculator.canonicalizeKey(it.accountKey, numberedKeysByBankLower) }
+            .mapValues { (_, list) -> list.maxByOrNull { it.balanceTimestamp }!! }
+        val hiddenKeysLower = hiddenAccountKeys.map {
+            AccountBalanceCalculator.canonicalizeKey(it, numberedKeysByBankLower)
+        }.toSet()
+
+        val allAccountKeys = (txByAccount.keys + accountMap.keys)
+            .filter { it.isNotBlank() && it != ":" && it !in hiddenKeysLower }
+
+        val accountSummaries = allAccountKeys.map { canonicalKey ->
+            val accTxs = txByAccount[canonicalKey].orEmpty()
+            val stored = accountMap[canonicalKey]
             val bankName = stored?.bankName ?: accTxs.firstOrNull()?.bankName ?: "Bank"
             val last4 = stored?.accountLast4 ?: accTxs.firstOrNull()?.accountLast4
+            val resolvedKey = stored?.accountKey ?: accTxs.firstOrNull()?.accountKey ?: canonicalKey
 
-            val latestTxWithBal = accTxs.firstOrNull { it.availableBalance != null }
-
-            // Pick newest authoritative balance snapshot (SMS alert/transaction vs manual calibration)
-            val baseBalance: Double?
-            val baseTimestamp: Long
-            val isManualBase: Boolean
-            when {
-                stored?.lastKnownBalance != null && latestTxWithBal != null -> {
-                    val useStored = if (stored.isManualBalance) {
-                        stored.balanceTimestamp >= latestTxWithBal.timestamp
-                    } else {
-                        stored.balanceTimestamp >= latestTxWithBal.timestamp
-                    }
-                    if (useStored) {
-                        baseBalance = stored.lastKnownBalance
-                        baseTimestamp = stored.balanceTimestamp
-                        isManualBase = stored.isManualBalance
-                    } else {
-                        baseBalance = latestTxWithBal.availableBalance
-                        baseTimestamp = latestTxWithBal.timestamp
-                        isManualBase = false
-                    }
-                }
-                stored?.lastKnownBalance != null -> {
-                    baseBalance = stored.lastKnownBalance
-                    baseTimestamp = stored.balanceTimestamp
-                    isManualBase = stored.isManualBalance
-                }
-                latestTxWithBal != null -> {
-                    baseBalance = latestTxWithBal.availableBalance
-                    baseTimestamp = latestTxWithBal.timestamp
-                    isManualBase = false
-                }
-                else -> {
-                    baseBalance = null
-                    baseTimestamp = 0L
-                    isManualBase = false
-                }
-            }
-
-            // Apply every debit/credit strictly newer than the snapshot for exact real-time balance!
-            val newerTxs = if (baseBalance != null) {
-                accTxs.filter { it.timestamp > baseTimestamp }
-            } else {
-                emptyList()
-            }
-            val liveBalance = baseBalance?.let { start ->
-                var bal = start
-                newerTxs.forEach { tx ->
-                    if (tx.type == TransactionType.CREDIT) bal += tx.amount else bal -= tx.amount
-                }
-                bal
-            }
+            val calc = AccountBalanceCalculator.compute(storedAccount = stored, accountTransactions = accTxs)
 
             val accMonthTxs = accTxs.filter { it.timestamp in monthStart until monthEnd && !it.isExcludedFromSpend }
             val accMonthSpent = accMonthTxs.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
             val accMonthCredit = accMonthTxs.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
-            val lastUpdated = maxOf(accTxs.maxOfOrNull { it.timestamp } ?: 0L, baseTimestamp)
+            val lastUpdated = maxOf(accTxs.maxOfOrNull { it.timestamp } ?: 0L, calc.baseTimestamp)
 
             AccountSummary(
-                accountKey = key,
+                accountKey = resolvedKey,
                 bankName = bankName,
                 accountLast4 = last4,
-                currentBalance = liveBalance,
+                currentBalance = calc.liveBalance,
                 monthlySpent = accMonthSpent,
                 monthlyCredit = accMonthCredit,
                 lastUpdatedTimestamp = lastUpdated,
-                lastBalanceTimestamp = baseTimestamp,
-                isManualBalance = isManualBase,
-                deltaTxCount = newerTxs.size,
-                transactionCount = accTxs.size
+                lastBalanceTimestamp = calc.baseTimestamp,
+                isManualBalance = calc.isManualBase,
+                deltaTxCount = calc.deltaTxCount,
+                transactionCount = accTxs.size,
+                baseBalance = calc.baseBalance,
+                deltaDebit = calc.deltaDebit,
+                deltaCredit = calc.deltaCredit
             )
         }.sortedWith(
             compareByDescending<AccountSummary> { it.monthlySpent }

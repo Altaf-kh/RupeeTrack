@@ -184,7 +184,7 @@ fun AllAccountsScreen(
                         color = HeroGlow
                     )
                     Text(
-                        text = totalBalance?.let { FormatUtils.formatCurrency(it, false) } ?: "Set account balance",
+                        text = totalBalance?.let { FormatUtils.formatCurrency(it, true) } ?: "Set account balance",
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontSize = 28.sp,
                             fontFeatureSettings = "tnum"
@@ -331,7 +331,7 @@ fun AccountDetailScreen(
 
     val groupedTxs = remember(allTransactions, account.accountKey) {
         allTransactions
-            .filter { it.accountKey == account.accountKey }
+            .filter { it.accountKey.equals(account.accountKey, ignoreCase = true) }
             .groupBy { FormatUtils.toLocalDate(it.timestamp) }
             .entries
             .sortedByDescending { it.key }
@@ -501,47 +501,103 @@ fun AccountDetailScreen(
                 shadowOffset = 1.5.dp,
                 borderColor = accent.copy(alpha = 0.4f)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = account.balanceSourceLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = if (account.lastBalanceTimestamp > 0L) {
-                                "Base balance updated ${formatAccountUpdated(account.lastBalanceTimestamp)}"
-                            } else {
-                                "Tap 'Edit Bal' to enter your exact current balance once"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (account.deltaTxCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .border(
-                                    BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                                    RoundedCornerShape(6.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = account.balanceSourceLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (account.lastBalanceTimestamp > 0L) {
+                                    "Base balance updated ${formatAccountUpdated(account.lastBalanceTimestamp)}"
+                                } else {
+                                    "Tap 'Edit Bal' to enter your exact current balance once"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (account.deltaTxCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .border(
+                                        BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "+${account.deltaTxCount} live",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                            }
+                        }
+                    }
+
+                    if (account.baseBalance != null && account.currentBalance != null && account.deltaTxCount > 0) {
+                        PaperDashedDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "+${account.deltaTxCount} live",
+                                text = "Base ${FormatUtils.formatCurrency(account.baseBalance, true)}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
+                                    fontFeatureSettings = "tnum"
                                 ),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "+${FormatUtils.formatCurrency(account.deltaCredit, true)}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = CreditGreen,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "-${FormatUtils.formatCurrency(account.deltaDebit, true)}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = DebitRed,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "= ${FormatUtils.formatCurrency(account.currentBalance, true)}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
                             )
                         }
                     }
