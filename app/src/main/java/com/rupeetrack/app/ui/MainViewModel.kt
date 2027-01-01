@@ -13,6 +13,7 @@ import com.rupeetrack.app.data.local.TransactionEntity
 import com.rupeetrack.app.data.local.TransactionType
 import com.rupeetrack.app.data.preferences.BudgetPreferences
 import com.rupeetrack.app.data.repository.TransactionRepository
+import com.rupeetrack.app.sms.SmsParser
 import com.rupeetrack.app.ui.theme.color
 import com.rupeetrack.app.ui.theme.resolveCategoryColor
 import com.rupeetrack.app.util.AccountBalanceCalculator
@@ -122,11 +123,30 @@ data class FilterState(
     val selectedMonth: YearMonth = YearMonth.now()
 )
 
+data class CreditCardSummary(
+    val accountKey: String,
+    val bankName: String,
+    val cardLast4: String?,
+    val availableLimit: Double?,
+    val monthlyDebit: Double,
+    val monthlyCredit: Double,
+    val totalTxCount: Int,
+    val lastUpdatedTimestamp: Long
+) {
+    val displayTitle: String
+        get() = if (!cardLast4.isNullOrBlank()) "$bankName ••$cardLast4" else "$bankName Card"
+}
+
 data class MainUiState(
     val allTransactions: List<TransactionEntity> = emptyList(),
     val customCategories: List<CustomCategoryEntity> = emptyList(),
     val accountSummaries: List<AccountSummary> = emptyList(),
     val totalAccountBalance: Double? = null,
+    val creditCards: List<CreditCardSummary> = emptyList(),
+    val creditCardTransactions: List<TransactionEntity> = emptyList(),
+    val creditCardMonthlyDebit: Double = 0.0,
+    val creditCardMonthlyCredit: Double = 0.0,
+    val creditCardTotalAvlLimit: Double? = null,
     val recentTransactions: List<TransactionEntity> = emptyList(),
     val filteredTransactions: List<TransactionEntity> = emptyList(),
     val groupedDayTransactions: List<DayTransactionGroup> = emptyList(),
@@ -334,8 +354,14 @@ class MainViewModel(
             AccountBalanceCalculator.canonicalizeKey(it, numberedKeysByBankLower)
         }.toSet()
 
+        // Detect Credit Card keys from SMS wording/senders so credit limits never mix with bank cash balances
+        val creditCardKeys = txByAccount.entries
+            .filter { (_, txs) -> txs.any { SmsParser.isCreditCardSms(it.rawSms, it.sender) } }
+            .map { it.key }
+            .toSet()
+
         val allAccountKeys = (txByAccount.keys + accountMap.keys)
-            .filter { it.isNotBlank() && it != ":" && it !in hiddenKeysLower }
+            .filter { it.isNotBlank() && it != ":" && it !in hiddenKeysLower && it !in creditCardKeys }
 
         val accountSummaries = allAccountKeys.map { canonicalKey ->
             val accTxs = txByAccount[canonicalKey].orEmpty()
@@ -375,6 +401,50 @@ class MainViewModel(
         val knownBalances = accountSummaries.mapNotNull { it.currentBalance }
         val totalAccountBalance = if (knownBalances.isNotEmpty()) knownBalances.sum() else null
 
+        val creditCards = creditCardKeys
+            .filter { it.isNotBlank() && it != ":" && it !in hiddenKeysLower }
+            .map { canonicalKey ->
+                val cardTxs = txByAccount[canonicalKey].orEmpty()
+                val stored = accountMap[canonicalKey]
+                val bankName = stored?.bankName ?: cardTxs.firstOrNull()?.bankName ?: "Card"
+                val last4 = stored?.accountLast4 ?: cardTxs.firstOrNull()?.accountLast4
+                val resolvedKey = stored?.accountKey ?: cardTxs.firstOrNull()?.accountKey ?: canonicalKey
+
+                val calc = AccountBalanceCalculator.compute(storedAccount = stored, accountTransactions = cardTxs)
+                val cardMonthTxs = cardTxs.filter { it.timestamp in monthStart until monthEnd && !it.isExcludedFromSpend }
+                val cardMonthDebit = cardMonthTxs.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+                val cardMonthCredit = cardMonthTxs.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
+                val lastUpdated = maxOf(cardTxs.maxOfOrNull { it.timestamp } ?: 0L, calc.baseTimestamp)
+
+                CreditCardSummary(
+                    accountKey = resolvedKey,
+                    bankName = bankName,
+                    cardLast4 = last4,
+                    availableLimit = calc.liveBalance,
+                    monthlyDebit = cardMonthDebit,
+                    monthlyCredit = cardMonthCredit,
+                    totalTxCount = cardTxs.size,
+                    lastUpdatedTimestamp = lastUpdated
+                )
+            }
+            .sortedWith(
+                compareByDescending<CreditCardSummary> { it.monthlyDebit }
+                    .thenByDescending { it.lastUpdatedTimestamp }
+            )
+
+        val creditCardTransactions = creditCardKeys
+            .filter { it !in hiddenKeysLower }
+            .flatMap { txByAccount[it].orEmpty() }
+            .sortedWith(compareByDescending<TransactionEntity> { it.timestamp }.thenByDescending { it.id })
+
+        val cardMonthActive = creditCardTransactions.filter {
+            it.timestamp in monthStart until monthEnd && !it.isExcludedFromSpend
+        }
+        val creditCardMonthlyDebit = cardMonthActive.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+        val creditCardMonthlyCredit = cardMonthActive.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
+        val knownLimits = creditCards.mapNotNull { it.availableLimit }
+        val creditCardTotalAvlLimit = if (knownLimits.isNotEmpty()) knownLimits.sum() else null
+
         val categoryBreakdown = if (monthlySpent > 0.0) {
             activeMonthTxs
                 .filter { it.type == TransactionType.DEBIT }
@@ -405,6 +475,11 @@ class MainViewModel(
             customCategories = customCategories,
             accountSummaries = accountSummaries,
             totalAccountBalance = totalAccountBalance,
+            creditCards = creditCards,
+            creditCardTransactions = creditCardTransactions,
+            creditCardMonthlyDebit = creditCardMonthlyDebit,
+            creditCardMonthlyCredit = creditCardMonthlyCredit,
+            creditCardTotalAvlLimit = creditCardTotalAvlLimit,
             recentTransactions = sortedAll.take(6),
             filteredTransactions = filtered,
             groupedDayTransactions = groupedDays,

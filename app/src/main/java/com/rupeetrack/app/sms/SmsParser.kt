@@ -144,17 +144,28 @@ object SmsParser {
         "ICICIC" to "ICICI",
         "ICICI" to "ICICI",
         "AXISBK" to "Axis",
+        "AXISCC" to "Axis",
         "AXIS" to "Axis",
+        "KOTAKC" to "Kotak",
         "PNBSMS" to "PNB",
         "BOBTXN" to "BOB",
         "BOIIND" to "BOI",
         "IDFCFB" to "IDFC",
+        "IDFCFC" to "IDFC",
         "INDUSB" to "IndusInd",
+        "INDUSC" to "IndusInd",
         "CANBNK" to "Canara",
         "FEDBNK" to "Federal",
         "YESBNK" to "Yes Bank",
         "RBLBNK" to "RBL",
+        "RBLCC" to "RBL",
         "AUBANK" to "AU Bank",
+        "AMEX" to "Amex",
+        "ONECARD" to "OneCard",
+        "ONECAR" to "OneCard",
+        "SCARD" to "SC Bank",
+        "CITICC" to "Citi",
+        "HSBCCC" to "HSBC",
         "PAYTMB" to "Paytm",
         "PYTM" to "Paytm",
         "PHONEPE" to "PhonePe",
@@ -175,11 +186,49 @@ object SmsParser {
         Regex("""(?i)\bfederal\s*bank\b""") to "Federal",
         Regex("""(?i)\byes\s*bank\b""") to "Yes Bank",
         Regex("""(?i)\brbl\s*bank\b""") to "RBL",
+        Regex("""(?i)\b(?:american\s*express|amex)\b""") to "Amex",
+        Regex("""(?i)\bone\s*card\b""") to "OneCard",
+        Regex("""(?i)\bhsbc\b""") to "HSBC",
         Regex("""(?i)\bpaytm\b""") to "Paytm",
         Regex("""(?i)\bphonepe\b""") to "PhonePe",
         Regex("""(?i)\bgoogle\s*pay|\bgpay\b""") to "GPay",
         Regex("""(?i)\bupi\b""") to "UPI"
     )
+
+    private val CREDIT_CARD_SENDER_PATTERN = Regex(
+        """(?i)(?:sbicrd|hdfccc|icicic|axiscc|kotakc|rblcc|idfcfc|indusc|amex|onecard|onecar|citicc|hsbccc|scard|icicicc|ausfcc)"""
+    )
+
+    private val CREDIT_CARD_BODY_PATTERN = Regex(
+        """(?i)\b(?:credit\s*card|sbi\s*card|one\s*card|american\s*express|amex|avl\.?\s*(?:lmt|limit)|available\s+(?:credit\s+)?limit|credit\s*limit|card\s+bill|credit\s+card\s+payment|cc\s*(?:no\.?|ending|x+|\*+|\d{4}))\b"""
+    )
+
+    private val DEBIT_CARD_ONLY_PATTERN = Regex(
+        """(?i)\bdebit\s*card\b"""
+    )
+
+    private val GENERIC_CARD_SPEND_PATTERN = Regex(
+        """(?i)\b(?:spent|charged|txn|transaction|refund(?:ed)?|credited)\b.*\bcard\s*(?:no\.?|ending|xx+|\*+)\s*\d{3,4}\b"""
+    )
+
+    /**
+     * Identifies whether an SMS / transaction belongs to a Credit Card rather than a savings/bank account.
+     */
+    fun isCreditCardSms(body: String?, sender: String?): Boolean {
+        if (!sender.isNullOrBlank() && CREDIT_CARD_SENDER_PATTERN.containsMatchIn(sender)) {
+            return true
+        }
+        val cleaned = body?.replace("\r", " ")?.replace("\n", " ")?.replace(Regex("""\s+"""), " ")?.trim()
+            ?: return false
+        if (cleaned.isEmpty()) return false
+        if (CREDIT_CARD_BODY_PATTERN.containsMatchIn(cleaned)) {
+            return true
+        }
+        if (DEBIT_CARD_ONLY_PATTERN.containsMatchIn(cleaned)) {
+            return false
+        }
+        return GENERIC_CARD_SPEND_PATTERN.containsMatchIn(cleaned)
+    }
 
     // Non-bank telecom/utility/biller confirmation SMS (e.g. Vi/Jio/Airtel "Payment of Rs.512.36 received for your Vi number")
     private val NON_BANK_RECEIPT_PATTERN = Regex(

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +60,7 @@ import com.rupeetrack.app.ui.accounts.AccountDetailScreen
 import com.rupeetrack.app.ui.accounts.AllAccountsScreen
 import com.rupeetrack.app.ui.accounts.EditAccountBalanceDialog
 import com.rupeetrack.app.ui.analytics.AnalyticsScreen
+import com.rupeetrack.app.ui.cards.CreditCardsScreen
 import com.rupeetrack.app.ui.components.AddCashSheet
 import com.rupeetrack.app.ui.components.BulkCategoryPrompt
 import com.rupeetrack.app.ui.components.BulkCategoryUpdateSheet
@@ -354,6 +356,21 @@ private fun RupeeTrackRoot(
                             selectedAccountKey = null
                             showAllAccounts = false
                         },
+                        icon = { Icon(Icons.Rounded.CreditCard, contentDescription = "Cards") },
+                        label = { Text("Cards", fontWeight = FontWeight.SemiBold) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                        )
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = {
+                            selectedTab = 2
+                            selectedAccountKey = null
+                            showAllAccounts = false
+                        },
                         icon = { Icon(Icons.Rounded.DonutLarge, contentDescription = "Analytics") },
                         label = { Text("Analytics", fontWeight = FontWeight.SemiBold) },
                         colors = NavigationBarItemDefaults.colors(
@@ -419,6 +436,13 @@ private fun RupeeTrackRoot(
                 isSmsPermissionGranted = wasReadSmsGranted,
                 needsSmsSettingsRedirect = needsSmsSettingsRedirect,
                 onAllowSmsClick = { showSmsPermissionDialog = true },
+                modifier = Modifier.padding(innerPadding)
+            )
+
+            selectedTab == 1 -> CreditCardsScreen(
+                uiState = uiState,
+                onTransactionClick = { activeTransaction = it },
+                onSyncSmsClick = requestSmsSync,
                 modifier = Modifier.padding(innerPadding)
             )
 

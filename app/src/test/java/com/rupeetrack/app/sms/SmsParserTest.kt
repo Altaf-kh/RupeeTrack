@@ -455,4 +455,47 @@ class SmsParserTest {
         )
         assertNull(SmsParser.extractRefNumber("Sent Rs.500.00 from HDFC Bank A/c **4821 on 29-12-26."))
     }
+
+    // ==================== CREDIT CARD DETECTION ====================
+
+    @Test
+    fun creditCardDetection_matchesCreditCardsAndExcludesBankAndDebitCards() {
+        assertTrue(
+            SmsParser.isCreditCardSms(
+                "Alert: You've spent Rs.3,499.50 on HDFC Bank Credit Card xx3319 at AMAZON on 28-12-26. Avl Limit: Rs.86,500.50.",
+                "VK-HDFCCC"
+            )
+        )
+        assertTrue(
+            SmsParser.isCreditCardSms(
+                "Rs.1,999.00 spent on your SBI Credit Card ending 6789 at FLIPKART on 24/12/26. Available Limit Rs.48,001.00.",
+                "AD-SBICRD"
+            )
+        )
+        assertTrue(
+            SmsParser.isCreditCardSms(
+                "Dear Customer, refund of Rs.1,299.00 credited to your ICICI Bank Card XX7734 on 24-Dec-26.",
+                "VM-ICICIC"
+            )
+        )
+        assertTrue(
+            SmsParser.isCreditCardSms(
+                "Transaction of Rs.799.00 has been made on Kotak Credit Card xx8822 at NETFLIX on 25-12-26.",
+                "AD-KOTAKB"
+            )
+        )
+        // Must NOT classify plain bank savings or Debit Card as Credit Card
+        assertTrue(
+            !SmsParser.isCreditCardSms(
+                "Sent Rs.500.00 from Kotak Bank AC X3723 to Swiggy on 29-12-26. Avl Bal: Rs.4,000.00.",
+                "JM-KOTAKB"
+            )
+        )
+        assertTrue(
+            !SmsParser.isCreditCardSms(
+                "Rs.800.00 spent on HDFC Bank Debit Card xx4821 at DMART on 29-12-26.",
+                "VK-HDFCBK"
+            )
+        )
+    }
 }
