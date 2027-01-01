@@ -76,6 +76,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.ChevronRight
 import com.rupeetrack.app.ui.AccountSummary
 import com.rupeetrack.app.ui.components.AccountSplitCard
+import com.rupeetrack.app.ui.components.SmsPermissionBanner
 import com.rupeetrack.app.ui.theme.WarningAmberGlow
 import com.rupeetrack.app.ui.theme.bankAccentColor
 import com.rupeetrack.app.ui.theme.color
@@ -96,6 +97,9 @@ fun HomeScreen(
     onAccountRefreshClick: (AccountSummary) -> Unit,
     onViewAllAccountsClick: () -> Unit,
     onSyncSmsClick: () -> Unit,
+    isSmsPermissionGranted: Boolean = true,
+    needsSmsSettingsRedirect: Boolean = false,
+    onAllowSmsClick: () -> Unit = onSyncSmsClick,
     modifier: Modifier = Modifier
 ) {
     val hasActiveFilters = uiState.searchQuery.isNotBlank() ||
@@ -198,6 +202,17 @@ fun HomeScreen(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), thickness = 1.dp)
+            }
+        }
+
+        // Prominent Allow SMS Banner when permission isn't granted yet
+        if (!isSmsPermissionGranted) {
+            item(key = "sms_permission_banner") {
+                SmsPermissionBanner(
+                    needsSettingsRedirect = needsSmsSettingsRedirect,
+                    onAllowClick = onAllowSmsClick,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
         }
 

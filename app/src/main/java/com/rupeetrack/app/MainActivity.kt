@@ -1,11 +1,15 @@
 package com.rupeetrack.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -59,6 +63,7 @@ import com.rupeetrack.app.ui.components.AddCashSheet
 import com.rupeetrack.app.ui.components.BulkCategoryPrompt
 import com.rupeetrack.app.ui.components.BulkCategoryUpdateSheet
 import com.rupeetrack.app.ui.components.RefreshBalanceSheet
+import com.rupeetrack.app.ui.components.SmsPermissionDialog
 import com.rupeetrack.app.ui.components.TransactionDetailSheet
 import com.rupeetrack.app.ui.home.HomeScreen
 import com.rupeetrack.app.ui.theme.RupeeTrackTheme
@@ -180,7 +185,33 @@ private fun RupeeTrackRoot(
     var manualBalanceAccount by remember { mutableStateOf<AccountSummary?>(null) }
     var expectingBalanceSms by remember { mutableStateOf(false) }
     var wasReadSmsGranted by remember { mutableStateOf(hasReadSmsPermission(context)) }
-    var hasRequestedOnLaunch by remember { mutableStateOf(false) }
+    var showSmsPermissionDialog by remember { mutableStateOf(!hasReadSmsPermission(context)) }
+    var needsSmsSettingsRedirect by remember { mutableStateOf(false) }
+    var hasRequestedNotification by remember { mutableStateOf(false) }
+
+    val openAppSettings: () -> Unit = {
+        runCatching {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Result handled automatically by system */ }
+
+    val requestNotificationIfNeeded: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasRequestedNotification &&
+            !hasPostNotificationsPermission(context)
+        ) {
+            hasRequestedNotification = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -188,8 +219,20 @@ private fun RupeeTrackRoot(
         val readGranted = grants[Manifest.permission.READ_SMS] == true || hasReadSmsPermission(context)
         val shouldSync = !wasReadSmsGranted && readGranted
         wasReadSmsGranted = readGranted
-        if (shouldSync || grants[Manifest.permission.READ_SMS] == true) {
-            viewModel.syncSmsInbox(context, silentIfNoNew = false)
+        if (readGranted) {
+            showSmsPermissionDialog = false
+            needsSmsSettingsRedirect = false
+            if (shouldSync || grants[Manifest.permission.READ_SMS] == true) {
+                viewModel.syncSmsInbox(context, silentIfNoNew = false)
+            }
+            requestNotificationIfNeeded()
+        } else {
+            val activity = context as? Activity
+            val canShowRationale = activity != null &&
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_SMS)
+            // When Android suppresses the popup (Restricted Settings / Don't Ask Again), guide user to App Info
+            needsSmsSettingsRedirect = !canShowRationale
+            showSmsPermissionDialog = true
         }
     }
 
@@ -197,22 +240,13 @@ private fun RupeeTrackRoot(
         val smsGranted = hasReadSmsPermission(context)
         if (smsGranted) {
             wasReadSmsGranted = true
+            showSmsPermissionDialog = false
+            needsSmsSettingsRedirect = false
             viewModel.syncSmsInbox(context, silentIfNoNew = true)
-        }
-        if (!hasRequestedOnLaunch) {
-            hasRequestedOnLaunch = true
-            val missing = buildList {
-                if (!smsGranted) {
-                    add(Manifest.permission.READ_SMS)
-                    add(Manifest.permission.RECEIVE_SMS)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPostNotificationsPermission(context)) {
-                    add(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-            if (missing.isNotEmpty()) {
-                smsPermissionLauncher.launch(missing.toTypedArray())
-            }
+            requestNotificationIfNeeded()
+        } else {
+            wasReadSmsGranted = false
+            showSmsPermissionDialog = true
         }
     }
 
@@ -232,9 +266,16 @@ private fun RupeeTrackRoot(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val grantedNow = hasReadSmsPermission(context)
-                if (grantedNow && (!wasReadSmsGranted || expectingBalanceSms)) {
-                    expectingBalanceSms = false
-                    viewModel.syncSmsInbox(context, silentIfNoNew = false)
+                if (grantedNow) {
+                    showSmsPermissionDialog = false
+                    needsSmsSettingsRedirect = false
+                    if (!wasReadSmsGranted || expectingBalanceSms) {
+                        expectingBalanceSms = false
+                        viewModel.syncSmsInbox(context, silentIfNoNew = false)
+                    }
+                    if (!wasReadSmsGranted) {
+                        requestNotificationIfNeeded()
+                    }
                 }
                 wasReadSmsGranted = grantedNow
             }
@@ -252,7 +293,11 @@ private fun RupeeTrackRoot(
     val requestSmsSync = {
         if (hasReadSmsPermission(context)) {
             wasReadSmsGranted = true
+            showSmsPermissionDialog = false
+            needsSmsSettingsRedirect = false
             viewModel.syncSmsInbox(context, silentIfNoNew = false)
+        } else if (needsSmsSettingsRedirect) {
+            showSmsPermissionDialog = true
         } else {
             smsPermissionLauncher.launch(
                 arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
@@ -371,6 +416,9 @@ private fun RupeeTrackRoot(
                 onAccountRefreshClick = { refreshBalanceAccount = it },
                 onViewAllAccountsClick = { showAllAccounts = true },
                 onSyncSmsClick = requestSmsSync,
+                isSmsPermissionGranted = wasReadSmsGranted,
+                needsSmsSettingsRedirect = needsSmsSettingsRedirect,
+                onAllowSmsClick = { showSmsPermissionDialog = true },
                 modifier = Modifier.padding(innerPadding)
             )
 
@@ -382,6 +430,19 @@ private fun RupeeTrackRoot(
                 modifier = Modifier.padding(innerPadding)
             )
         }
+    }
+
+    if (showSmsPermissionDialog && !wasReadSmsGranted) {
+        SmsPermissionDialog(
+            needsSettingsRedirect = needsSmsSettingsRedirect,
+            onAllowClick = {
+                smsPermissionLauncher.launch(
+                    arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
+                )
+            },
+            onOpenSettingsClick = openAppSettings,
+            onDismiss = { showSmsPermissionDialog = false }
+        )
     }
 
     refreshBalanceAccount?.let { acc ->
